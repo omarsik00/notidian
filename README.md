@@ -4,7 +4,7 @@
 
 > 아직 개인용 단계예요. 크롬 웹스토어에는 올리지 않았고, 압축을 푼 확장으로 직접 올려 써요.
 
-<img src="public/icons/icon-128.png" width="64" alt="Notidian 아이콘: 파란 점 둘과 주황 네모 하나를 선으로 이은 모양">
+<img src="public/icons/icon-128.png" width="64" alt="Notidian 아이콘: 파란 점 셋과 주황 네모 하나를 선으로 이어 N자를 그린 모양">
 
 ## 할 수 있는 것
 
