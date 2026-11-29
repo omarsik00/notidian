@@ -1,0 +1,24 @@
+name: 기능 제안
+description: 있으면 좋겠는 기능이나 바꾸면 좋을 점을 알려 주세요.
+title: "[제안] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이슈는 **누구나 볼 수 있어요.** 토큰이나 노션 내용은 붙이지 마세요.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 점이 불편한가요?
+      description: 지금 어떻게 쓰고 있고, 어디서 막히는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 어떻게 되면 좋을까요?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 지금은 어떻게 해결하고 있나요? (있으면)

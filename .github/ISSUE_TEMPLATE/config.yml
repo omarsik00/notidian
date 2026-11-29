@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 개인정보처리방침
+    url: https://github.com/sikomar00/notidian/blob/main/PRIVACY.md
+    about: Notidian이 어떤 데이터를 어디에 저장하는지 확인해요.
