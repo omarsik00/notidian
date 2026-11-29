@@ -60,3 +60,7 @@ npm run build
 ## 쓰는 것
 
 TypeScript · Vite · [force-graph](https://github.com/vasturiano/force-graph) · Chrome Manifest V3
+
+## 후원
+
+Notidian이 도움이 됐다면 커피 한 잔으로 응원해 주세요. ☕ [Buy Me a Coffee](https://buymeacoffee.com/ys_doing1)

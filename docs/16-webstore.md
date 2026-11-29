@@ -43,6 +43,7 @@
 • 설정에서 "저장된 데이터 지우기", "토큰 지우기"로 언제든 지울 수 있어요.
 
 소스 코드: https://github.com/sikomar00/notidian
+도움이 됐다면 ☕ 후원: https://buymeacoffee.com/ys_doing1
 ```
 
 ## 2. 개인정보 보호(Privacy practices) 탭
