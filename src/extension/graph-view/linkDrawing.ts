@@ -19,6 +19,11 @@ const DOUBLE_GAP = 1.6;
 const SYNCED_DASH = [0.1, 4];
 // @ 글자 크기(화면 px). 확대·축소해도 같은 크기로 보이게 배율로 나눈다
 const AT_SIZE = 9;
+// 하위 항목(F-55): 하위 페이지 선([4, 3], 회색 가는 선)보다 긴 점선. 하위 항목은 실제 연결이라 연결 선 색·굵기로 그린다
+const SUB_ITEM_DASH = [7, 3];
+// 종속성(F-55): 선 가운데 화살촉(막는 일 → 막힌 일). 화살표가 없는 평소에도 방향이 보이게
+const CHEVRON = 6.5;
+const IDLE_CHEVRON = 5;
 // 평소 선의 @ 글자는 작게(강조된 선이 눈에 띄게)
 const IDLE_AT_SIZE = 7;
 // @가 이만큼도 안 들어가는 짧은 선은 실선으로 그린다(글자 하나로는 선처럼 안 보인다)
@@ -51,6 +56,33 @@ function endsOf(source: ViewNode, target: ViewNode, trim: { start: number; end: 
   const end = radiusOf(target) + 1 + trim.end;
   if (start + end >= length) return null;
   return { x1: source.x + ux * start, y1: source.y + uy * start, x2: target.x - ux * end, y2: target.y - uy * end, ux, uy, length: length - start - end };
+}
+
+type Way = 'forward' | 'back' | 'both';
+
+/** 종속성이 어느 쪽으로 막는지(source → target이 forward). 같은 쌍의 다른 종류(@언급 등)의 방향은 보지 않는다 */
+export function dependencyWay(link: GraphLink): Way {
+  if (!link.directions) return 'forward';
+  const forward = link.directions.forward.includes('dependency');
+  const back = link.directions.back.includes('dependency');
+  return forward && back ? 'both' : back ? 'back' : 'forward';
+}
+
+// 선 가운데에 방향 화살촉(채운 삼각형)을 더한다. `both`면 두 방향 모두(서로 막는 두 일)
+function addChevrons(ctx: CanvasRenderingContext2D, ends: Ends, size: number, way: Way): void {
+  const [mx, my] = [(ends.x1 + ends.x2) / 2, (ends.y1 + ends.y2) / 2];
+  const both = way === 'both';
+  for (const sign of way === 'both' ? [1, -1] : way === 'back' ? [-1] : [1]) {
+    const [ux, uy] = [ends.ux * sign, ends.uy * sign];
+    // 두 개면 겹치지 않게 서로 반대쪽으로 조금 비킨다
+    const shift = both ? size : 0;
+    const [tx, ty] = [mx + ux * (size + shift), my + uy * (size + shift)];
+    const [bx, by] = [mx + ux * shift - ux * size * 0.2, my + uy * shift - uy * size * 0.2];
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(bx - uy * size * 0.8, by + ux * size * 0.8);
+    ctx.lineTo(bx + uy * size * 0.8, by - ux * size * 0.8);
+    ctx.closePath();
+  }
 }
 
 function strokeLine(ctx: CanvasRenderingContext2D, ends: Ends, offset = 0): void {
@@ -99,6 +131,16 @@ export function drawStyledLink(state: ViewState, link: GraphLink, style: Exclude
     ctx.lineCap = 'round';
     ctx.setLineDash(SYNCED_DASH.map((step) => step / scale));
     strokeLine(ctx, full);
+  } else if (style === 'subItem') {
+    ctx.lineWidth = ACTIVE_WIDTH / scale;
+    ctx.setLineDash(SUB_ITEM_DASH.map((step) => step / scale));
+    strokeLine(ctx, full);
+  } else if (style === 'dependency') {
+    ctx.lineWidth = ACTIVE_WIDTH / scale;
+    strokeLine(ctx, full);
+    ctx.beginPath();
+    addChevrons(ctx, full, CHEVRON / scale, dependencyWay(link));
+    ctx.fill();
   } else {
     // @ 글자는 화살표에 덮이지 않게 화살표 길이만큼 띄운다. 두 점이 가까워 자리가 없으면 실선으로 그린다
     const trimmed = endsOf(source, target, { start: link.bidirectional ? ARROW_LENGTH : 0, end: ARROW_LENGTH });
@@ -170,6 +212,8 @@ export function drawIdleStyledLinks(state: ViewState, links: ReadonlyMap<GraphLi
   const relation: Ends[] = [];
   const synced: Ends[] = [];
   const mention: Ends[] = [];
+  const subItem: Ends[] = [];
+  const dependency: { ends: Ends; way: Way }[] = [];
   // 화면 밖 선은 건너뛴다(확대했을 때 긴 @ 줄이 많으면 보이지 않는 곳까지 그리느라 느려진다). 확대·이동만 있고 회전은 없다
   const { a, d, e, f } = ctx.getTransform();
   const [left, top] = [-e / a, -f / d];
@@ -180,7 +224,8 @@ export function drawIdleStyledLinks(state: ViewState, links: ReadonlyMap<GraphLi
     const target = state.nodes.get(idOf(link.target));
     const ends = source && target ? endsOf(source, target, { start: 0, end: 0 }) : null;
     if (!ends || Math.max(ends.x1, ends.x2) < left || Math.min(ends.x1, ends.x2) > right || Math.max(ends.y1, ends.y2) < top || Math.min(ends.y1, ends.y2) > bottom) continue;
-    (style === 'relation' ? relation : style === 'synced' ? synced : mention).push(ends);
+    if (style === 'dependency') dependency.push({ ends, way: dependencyWay(link) });
+    else (style === 'relation' ? relation : style === 'synced' ? synced : style === 'subItem' ? subItem : mention).push(ends);
   }
   const color = state.thinLinks ? state.palette.thinLink : state.palette.link;
   const width = (state.thinLinks ? THIN_LINK : LINK) / scale;
@@ -227,6 +272,21 @@ export function drawIdleStyledLinks(state: ViewState, links: ReadonlyMap<GraphLi
     ctx.beginPath();
     for (const ends of short) addLine(ctx, ends);
     ctx.stroke();
+  }
+  if (dependency.length > 0) {
+    ctx.beginPath();
+    for (const { ends } of dependency) addLine(ctx, ends);
+    ctx.stroke();
+    ctx.beginPath();
+    for (const { ends, way } of dependency) addChevrons(ctx, ends, IDLE_CHEVRON / scale, way);
+    ctx.fill();
+  }
+  if (subItem.length > 0) {
+    ctx.setLineDash(SUB_ITEM_DASH.map((step) => step / scale));
+    ctx.beginPath();
+    for (const ends of subItem) addLine(ctx, ends);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   if (synced.length > 0) {
     ctx.lineCap = 'round';

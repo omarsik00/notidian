@@ -3,8 +3,10 @@ import { HIERARCHY_KEY } from '../../graph/structural.ts';
 import type { DatabasePlace } from '../../graph/databases.ts';
 import { foundTagProperties, TAG_NODES_KEY, TAG_PROPS_KEY, tagChoiceKey, tagOn } from '../../graph/tags.ts';
 import type { TagChoice } from '../../graph/tags.ts';
-import type { PageRecord } from '../../graph/types.ts';
+import type { RelationRole } from '../../graph/relationRoles.ts';
+import type { PageRecord, RawLink } from '../../graph/types.ts';
 import { byId } from '../dom.ts';
+import { setupRelationRoles } from './relationRolesPanel.ts';
 
 type Places = Readonly<Record<string, DatabasePlace>>;
 
@@ -18,7 +20,7 @@ interface GroupNodeControlsDeps {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * 도구줄의 하위 페이지 선(F-12)·DB 점(F-52)·태그 점(F-48) 스위치와 "보기"의 "태그로 쓸 속성" 목록(F-49). 모두 이 브라우저에 기억한다(예시 모드는 기억하지 않는다).
+ * 도구줄의 하위 페이지 선(F-12)·DB 점(F-52)·태그 점(F-48) 스위치와 "보기"의 "태그로 쓸 속성"(F-49)·"relation 속성 역할"(F-55, relationRolesPanel) 목록. 모두 이 브라우저에 기억한다(예시 모드는 기억하지 않는다).
  * DB 상위 페이지·주소(F-53)는 지도를 다 만든 뒤 서비스 워커가 저장하면 따라가 다시 그린다(DB 이름과 한 번에 저장된다).
  * shortcut: 다른 Notidian 화면에서 바꾼 스위치·속성 선택은 다시 열 때 반영된다(색 그룹처럼 바로 따라가지 않는다)
  */
@@ -29,6 +31,7 @@ export function setupGroupNodeControls({ demo, notice, onChange }: GroupNodeCont
   const hierarchyBox = byId<HTMLInputElement>('hierarchy');
   let places: Places = {};
   const list = byId('tag-prop-list');
+  const relationRoles = setupRelationRoles({ demo, notice, onChange });
   let choice: Record<string, boolean> = {};
   let found: ReturnType<typeof foundTagProperties> = [];
   let shownKey = '';
@@ -115,13 +118,17 @@ export function setupGroupNodeControls({ demo, notice, onChange }: GroupNodeCont
       places = next;
     },
     choice: (): TagChoice => choice,
-    /** 새 데이터를 받았을 때 찾은 속성 목록을 고친다 */
-    setPages(pages: readonly PageRecord[]): void {
+    /** relation 속성 역할 바꾸기(하위 항목·종속성, F-55) */
+    roles: (): Readonly<Record<string, RelationRole>> => relationRoles.roles(),
+    /** 새 데이터를 받았을 때 찾은 태그 속성·relation 속성 목록을 고친다 */
+    setData(pages: readonly PageRecord[], links: readonly RawLink[]): void {
       found = foundTagProperties(pages);
       render();
+      relationRoles.setLinks(links);
     },
     async init(): Promise<void> {
       if (demo) return;
+      await relationRoles.init();
       try {
         const saved = await chrome.storage.local.get([TAG_NODES_KEY, TAG_PROPS_KEY, DB_NODES_KEY, DATABASE_PARENTS_KEY, HIERARCHY_KEY]);
         if (!touched.has(box)) box.checked = saved[TAG_NODES_KEY] === true;

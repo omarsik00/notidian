@@ -32,10 +32,16 @@ export interface PageRecord {
   tags?: PageTag[];
 }
 
+/** Notion 선택지 색(기본색 제외). 태그별 색에 쓴다 */
+export const NOTION_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
+export type NotionColor = (typeof NOTION_COLORS)[number];
+
 export interface PageTag {
   property: string;
   type: 'multi_select' | 'select';
   value: string;
+  /** Notion에서 그 선택지에 정한 색('default'는 기본색이라 칠하지 않는다). 색을 저장하기 전에 만든 지도의 태그면 없다 */
+  color?: NotionColor | 'default';
 }
 
 export interface SyncedBlocks {
@@ -57,8 +63,11 @@ export interface StoredText {
   text: string;
 }
 
-/** 연결 종류: @언급, 본문·속성 속 노션 링크, "페이지로 연결" 블록, relation 속성, 동기화 블록(사본 → 원본, F-43) */
-export type LinkKind = 'mention' | 'link' | 'linkToPage' | 'relation' | 'synced';
+/**
+ * 연결 종류: @언급, 본문·속성 속 노션 링크, "페이지로 연결" 블록, relation 속성, 동기화 블록(사본 → 원본, F-43),
+ * DB 하위 항목(상위 → 하위)·종속성(막는 일 → 막힌 일). 뒤의 둘은 저장하지 않고 그래프 화면에서 relation 속성 역할로 바꿔 만든다(F-55)
+ */
+export type LinkKind = 'mention' | 'link' | 'linkToPage' | 'relation' | 'synced' | 'subItem' | 'dependency';
 
 /** 연결이 왜 생겼는지(F-28·F-29): 종류(여럿일 수 있음), 속성에서 나왔으면 속성 이름, 글자 속이면 처음 나온 곳의 앞뒤 글자 */
 export interface LinkEvidence {
@@ -84,6 +93,8 @@ export interface MergedLink {
   bidirectional: boolean;
   /** 두 방향의 연결 종류를 모두 모은 것(F-40). 하위 페이지 선은 비어 있다 */
   kinds: LinkKind[];
+  /** 양쪽 연결일 때만: 방향별 종류(source → target, target → source). 종속성 화살촉처럼 한 종류의 방향이 필요할 때 쓴다(F-55) */
+  directions?: { forward: LinkKind[]; back: LinkKind[] };
 }
 
 export interface GraphLink extends MergedLink {

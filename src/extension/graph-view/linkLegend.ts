@@ -1,7 +1,7 @@
 import type { LinkKind } from '../../graph/types.ts';
 import { byId } from '../dom.ts';
 
-const KINDS: readonly LinkKind[] = ['mention', 'link', 'linkToPage', 'relation', 'synced'];
+const KINDS: readonly LinkKind[] = ['mention', 'link', 'linkToPage', 'relation', 'subItem', 'dependency', 'synced'];
 
 /**
  * "보기" 메뉴의 선 종류 버튼(F-44)을 잇는다. 누르면 그 종류를 숨기거나 보이고 다시 그린다.

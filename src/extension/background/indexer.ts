@@ -4,6 +4,7 @@ import { IGNORED_KEY } from '../ignoredTitles.ts';
 import { GROUPS_KEY } from '../../graph/colorGroups.ts';
 import { DATABASE_PARENTS_KEY, DB_NODES_KEY } from '../../graph/databases.ts';
 import { HIERARCHY_KEY } from '../../graph/structural.ts';
+import { RELATION_ROLES_KEY } from '../../graph/relationRoles.ts';
 import { SAVED_VIEWS_KEY } from '../../graph/savedViews.ts';
 import { TAG_NODES_KEY, TAG_PROPS_KEY } from '../../graph/tags.ts';
 import { createNotionClient } from '../../notion/http.ts';
@@ -134,7 +135,7 @@ async function clearIndex(): Promise<void> {
   await stopIndex();
   while (running) await new Promise((resolve) => setTimeout(resolve, 100));
   await store.clear();
-  await chrome.storage.local.remove(['databaseNames', DATABASE_PARENTS_KEY, IGNORED_KEY, GROUPS_KEY, TAG_NODES_KEY, TAG_PROPS_KEY, DB_NODES_KEY, HIERARCHY_KEY, SAVED_VIEWS_KEY]);
+  await chrome.storage.local.remove(['databaseNames', DATABASE_PARENTS_KEY, IGNORED_KEY, GROUPS_KEY, TAG_NODES_KEY, TAG_PROPS_KEY, DB_NODES_KEY, HIERARCHY_KEY, SAVED_VIEWS_KEY, RELATION_ROLES_KEY]);
   // 예전 시험 패널이 남긴 페이지 목록 사본도 지운다(패널은 지웠지만 이미 저장된 사본이 남아 있을 수 있다)
   await chrome.storage.local.remove('spikeSnapshot');
   await writeProgress(IDLE_PROGRESS);

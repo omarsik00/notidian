@@ -1,4 +1,4 @@
-import type { GraphData, GraphLink, GraphNode, PageRecord, PageTag } from './types.ts';
+import type { GraphData, GraphLink, GraphNode, NotionColor, PageRecord, PageTag } from './types.ts';
 
 /** 속성(`tagChoiceKey`) → 태그로 볼지. 없는 속성은 기본 규칙(다중 선택은 켜짐, 선택은 꺼짐, F-49) */
 export type TagChoice = Readonly<Record<string, boolean>>;
@@ -102,4 +102,57 @@ export function tagValues(pages: readonly PageRecord[], choice: TagChoice): stri
   const values = new Map<string, string>();
   for (const page of pages) for (const [key, { value }] of tagsOfPage(page, choice)) if (!values.has(key)) values.set(key, value);
   return [...values.values()].sort((a, b) => a.localeCompare(b, 'ko'));
+}
+
+export interface TagColors {
+  /** 칠할 점(페이지·태그 점) ID → Notion 색 이름 */
+  colors: Map<string, NotionColor>;
+  /** 범례: 이름·색이 같은 태그마다 그 색으로 칠한 페이지 수(많은 순) */
+  legend: { value: string; color: NotionColor; pages: number }[];
+  /** 켠 태그가 있는데 색 정보를 하나도 받지 않은 페이지 수 */
+  missing: number;
+}
+
+/**
+ * 태그별 색: 보이는 읽을 수 있는 페이지마다 켠 속성의 첫 태그(페이지에 나온 차례)를 골라 그 Notion 색으로 칠한다.
+ * 고른 태그가 기본색(default)이면 칠하지 않는다. `skip`(색 그룹이 칠한 페이지)은 칠하지도 세지도 않는다.
+ * 범례는 이름과 색이 함께 같은 것끼리 센다(DB마다 같은 이름에 다른 색을 고를 수 있다).
+ * 태그 점(`tag:<값>`)은 그 태그를 단 보이는 페이지에서 가장 많이 쓴 색이다(같으면 먼저 본 색).
+ * `missing`은 켠 태그가 있는데 색 정보가 하나도 없는 페이지 수다(색을 저장하기 전에 만든 지도라 "다시 만들기"가 필요하다)
+ */
+export function tagColorsOf(pages: Iterable<PageRecord>, shown: ReadonlySet<string>, choice: TagChoice, skip: ReadonlySet<string> = new Set()): TagColors {
+  const colors = new Map<string, NotionColor>();
+  const legend = new Map<string, { value: string; color: NotionColor; pages: number }>();
+  const nodeVotes = new Map<string, Map<NotionColor, number>>();
+  let missing = 0;
+  for (const page of pages) {
+    if (!shown.has(page.id) || page.status === 'unreadable') continue;
+    const chosen = (page.tags ?? []).filter((tag) => foldTag(tag.value) !== '' && tagOn(tag, choice));
+    // 색 그룹이 칠한 페이지는 색 정보가 없어도, 태그 점 색을 정할 때도 세지 않는다(그려진 색과 맞게)
+    if (chosen.length === 0 || skip.has(page.id)) continue;
+    if (chosen.every((tag) => !('color' in tag))) missing += 1;
+    // 같은 값이 두 속성에 있어도 한 페이지는 태그 점 색에 한 번만 센다
+    const voted = new Set<string>();
+    for (const tag of chosen) {
+      const tagId = `${TAG_PREFIX}${foldTag(tag.value)}`;
+      if (!tag.color || tag.color === 'default' || !shown.has(tagId) || voted.has(tagId)) continue;
+      voted.add(tagId);
+      const votes = nodeVotes.get(tagId) ?? new Map<NotionColor, number>();
+      votes.set(tag.color, (votes.get(tag.color) ?? 0) + 1);
+      nodeVotes.set(tagId, votes);
+    }
+    const first = chosen[0];
+    if (!first?.color || first.color === 'default') continue;
+    colors.set(page.id, first.color);
+    const key = `${foldTag(first.value)}\u0000${first.color}`;
+    const entry = legend.get(key) ?? { value: first.value.trim(), color: first.color, pages: 0 };
+    entry.pages += 1;
+    legend.set(key, entry);
+  }
+  for (const [tagId, votes] of nodeVotes) {
+    let best: [NotionColor, number] | undefined;
+    for (const vote of votes) if (best === undefined || vote[1] > best[1]) best = vote;
+    if (best && !skip.has(tagId)) colors.set(tagId, best[0]);
+  }
+  return { colors, legend: [...legend.values()].sort((a, b) => b.pages - a.pages || a.value.localeCompare(b.value, 'ko')), missing };
 }

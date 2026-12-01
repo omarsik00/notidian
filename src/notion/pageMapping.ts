@@ -1,3 +1,4 @@
+import { NOTION_COLORS } from '../graph/types.ts';
 import type { PageKind, PageTag } from '../graph/types.ts';
 import type { NotionObject } from './endpoints.ts';
 import { asRecord } from './json.ts';
@@ -29,15 +30,18 @@ function titleOf(properties: unknown): string {
   return '';
 }
 
-// 다중 선택·선택 속성의 값(F-47). 이름이 빈 값은 뺀다
+// 다중 선택·선택 속성의 값(F-47)과 Notion에서 정한 색(태그별 색). 이름이 빈 값은 뺀다.
+// 모르는 색 이름은 기본색(default)으로 둔다: 칠하지는 않지만 색 정보를 받은 것으로 쳐서 "다시 만들기" 안내가 남지 않게
 function tagsOf(properties: unknown): PageTag[] {
   const tags: PageTag[] = [];
   for (const [property, raw] of Object.entries(asRecord(properties))) {
     const record = asRecord(raw);
     const options = record.type === 'multi_select' && Array.isArray(record.multi_select) ? record.multi_select : record.type === 'select' && record.select ? [record.select] : [];
     for (const option of options) {
-      const name = asRecord(option).name;
-      if (typeof name === 'string' && name.trim() !== '') tags.push({ property, type: record.type as PageTag['type'], value: name });
+      const { name, color } = asRecord(option);
+      if (typeof name !== 'string' || name.trim() === '') continue;
+      const known = typeof color !== 'string' ? undefined : (NOTION_COLORS.find((item) => item === color) ?? 'default');
+      tags.push({ property, type: record.type as PageTag['type'], value: name, ...(known ? { color: known } : {}) });
     }
   }
   return tags;

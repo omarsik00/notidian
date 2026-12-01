@@ -50,6 +50,8 @@ const LINKS: [from: string, to: string][] = [
   ['meet-design', 'design'], ['meet-design', 'task-login'], ['design', 'ref-links'],
   ['interview', 'market'], ['interview', 'ref-papers'], ['market', 'ref-links'], ['market', 'locked'],
   ['task-docs', 'onboarding'], ['task-docs', 'api'], ['metrics', 'hiring'], ['hiring', 'locked'],
+  // DB 하위 항목·종속성(F-55): 같은 DB 안 relation 속성 두 개가 서로를 가리킨다
+  ['task-login', 'task-bug'], ['task-bug', 'task-login'], ['task-search', 'task-docs'], ['task-docs', 'task-search'],
 ];
 
 // "디자인 시스템"은 회고·회의에 글자로만 나오고(연결 안 된 언급), 디자인 리뷰는 이미 연결이 있어 빠진다. "메모"는 제목이 짧아 찾지 않는다
@@ -75,6 +77,11 @@ const EVIDENCE: Record<string, LinkEvidence> = {
   'plan>task-login': { kinds: ['relation'], property: '할 일' },
   'plan>task-search': { kinds: ['relation'], property: '할 일' },
   'meet-2>task-search': { kinds: ['relation'], property: '안건' },
+  // 하위 항목(한국어 이름)·종속성(영어 이름): 이름으로 역할을 짐작해 하위 항목 선·종속성 선이 된다(F-55)
+  'task-login>task-bug': { kinds: ['relation'], property: '하위 항목' },
+  'task-bug>task-login': { kinds: ['relation'], property: '상위 항목' },
+  'task-search>task-docs': { kinds: ['relation'], property: 'Blocking' },
+  'task-docs>task-search': { kinds: ['relation'], property: 'Blocked by' },
 };
 
 // 이모지 아이콘(F-45) 예시: 아이콘이 없는 페이지도 섞는다
@@ -89,6 +96,9 @@ const SYNCED: Record<string, PageRecord['synced']> = {
   onboarding: { originals: ['demo-block-rules'], refs: [] },
   hiring: { originals: [], refs: ['demo-block-rules'] },
 };
+
+// 태그별 색 예시: Notion 선택지 색(문서는 기본색이라 칠하지 않는다)
+const TAG_COLORS: Record<string, PageTag['color']> = { 디자인: 'purple', 프론트: 'blue', 백엔드: 'orange', 기획: 'pink', 문서: 'default' };
 
 // 태그(F-47~F-51) 예시: 다중 선택 "태그"는 DB를 넘어 같은 값이 묶이고(디자인), 선택 "상태"는 기본으로 꺼져 있다
 const TAGS: Record<string, PageTag[]> = Object.fromEntries(
@@ -106,7 +116,10 @@ const TAGS: Record<string, PageTag[]> = Object.fromEntries(
     ] as [string, string[], string | undefined][]
   ).map(([id, tags, state]) => [
     id,
-    [...tags.map((value): PageTag => ({ property: '태그', type: 'multi_select', value })), ...(state ? [{ property: '상태', type: 'select', value: state } satisfies PageTag] : [])],
+    [
+      ...tags.map((value): PageTag => ({ property: '태그', type: 'multi_select', value, color: TAG_COLORS[value] ?? 'default' })),
+      ...(state ? [{ property: '상태', type: 'select', value: state, color: state === '완료' ? 'green' : 'yellow' } satisfies PageTag] : []),
+    ],
   ]),
 );
 

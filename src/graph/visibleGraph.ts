@@ -1,6 +1,8 @@
 import { buildGraph } from './buildGraph.ts';
 import { applyFilters, editedWithin, filterLinkKinds, hideIsolated } from './filter.ts';
 import type { KindFilter } from './filter.ts';
+import { applyRelationRoles } from './relationRoles.ts';
+import type { RelationRole } from './relationRoles.ts';
 import { buildRows } from './rows.ts';
 import type { NodeRow } from './rows.ts';
 import { withDatabaseNodes } from './databases.ts';
@@ -15,6 +17,8 @@ export interface ViewOptions {
   hierarchy: boolean;
   /** 범례로 숨긴 종류 */
   hidden: KindFilter;
+  /** relation 속성 역할 바꾸기(F-55). 없는 속성은 이름으로 짐작한다 */
+  relationRoles?: Readonly<Record<string, RelationRole>>;
   /** 범례로 끈 연결 종류(F-44). 없으면 모두 보인다 */
   hiddenLinks?: ReadonlySet<LinkKind>;
   /** 연결 없는 페이지를 숨긴다 */
@@ -40,13 +44,14 @@ export interface VisibleGraph {
   rows: NodeRow[];
   /** 태그·DB 점의 줄(검색·선택용, 목록·CSV에는 넣지 않는다) */
   groupRows: NodeRow[];
-  /** 선 종류 거르기를 반영한 연결(근거·경로 방향은 그려진 선과 같은 이것을 본다) */
+  /** relation 역할(방향 바꿈)과 선 종류 거르기를 반영한 연결(근거·경로 방향은 그려진 선과 같은 이것을 본다) */
   links: readonly RawLink[];
 }
 
 /** 저장된 페이지·연결에서 화면에 쓸 그래프를 만든다. 저장소를 다시 읽지 않고 범례·보기 옵션이 바뀔 때마다 부른다. */
 export function visibleGraph(pages: readonly PageRecord[], links: readonly RawLink[], options: ViewOptions): VisibleGraph {
-  const shownLinks = filterLinkKinds(links, options.hiddenLinks ?? new Set());
+  // relation 속성 역할(하위 항목·종속성)을 먼저 정해야 그 종류를 끄는 거르기가 맞는다
+  const shownLinks = filterLinkKinds(applyRelationRoles(links, options.relationRoles ?? {}), options.hiddenLinks ?? new Set());
   const filtered = applyFilters(buildGraph(pages, shownLinks, { hierarchy: options.hierarchy }), options.hidden);
   const kindVisible = new Set(filtered.nodes.flatMap((node) => (node.unreadable ? [] : [node.id])));
   // 기간 필터는 언급 정리 대상(kindVisible)에는 넣지 않는다: 오래된 페이지의 연결 안 된 언급도 정리할 거리다

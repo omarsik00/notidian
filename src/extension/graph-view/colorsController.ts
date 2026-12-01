@@ -1,7 +1,7 @@
 import { UNNAMED_DATABASE } from '../background/databaseNames.ts';
 import { assignGroups, groupLabel, GROUPS_KEY, MAX_GROUPS, parseGroups } from '../../graph/colorGroups.ts';
 import type { ColorGroup } from '../../graph/colorGroups.ts';
-import { tagValues } from '../../graph/tags.ts';
+import { tagColorsOf, tagValues } from '../../graph/tags.ts';
 import type { TagChoice } from '../../graph/tags.ts';
 import type { GraphData, PageRecord } from '../../graph/types.ts';
 import { byId } from '../dom.ts';
@@ -26,6 +26,9 @@ interface ColorsDeps {
   /** 새 DB 이름을 받은 뒤(DB 점 이름표를 다시 그리게, F-52) */
   onDatabaseNames: () => void;
 }
+
+// 태그별 색 범례 줄에 이름을 적을 태그 수(많은 순)
+const TAG_LEGEND_ITEMS = 6;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -64,11 +67,12 @@ function editorChoices(
 }
 
 /**
- * 점 색을 맡는다: DB별 색(P2-3)과 색 그룹(F-35~F-37). 그룹 색이 먼저이고, 어느 그룹에도 안 걸린 점은 종류·DB별 색이다.
+ * 점 색을 맡는다: DB별 색(P2-3), 태그별 색(Notion 선택지 색), 색 그룹(F-35~F-37). 그룹 색이 먼저, 다음이 태그별 색이고, 나머지는 종류·DB별 색이다.
  * 그룹은 데이터·범례·그룹이 바뀔 때만 다시 계산하고, 그룹이 없으면 아무것도 하지 않는다.
  */
 export function createColorsController({ demo, palette, notice, graph, pages, view, redrawSelection, tagChoice, onDatabaseNames }: ColorsDeps) {
   const dbBox = byId<HTMLInputElement>('db-colors');
+  const tagBox = byId<HTMLInputElement>('tag-colors');
   const panel = byId('group-editor').closest('details');
   let databaseNames: Record<string, string> = {};
   let databaseNamesError: string | undefined;
@@ -93,15 +97,38 @@ export function createColorsController({ demo, palette, notice, graph, pages, vi
     view()?.setGroupColors(dbColors);
   }
 
-  // 상위 페이지 고리는 모든 페이지로 따지고(중간 페이지가 숨겨져도 그 아래가 빠지지 않게), 칠하고 세는 것은 보이는 점만
+  // 태그별 색(Notion 선택지 색): 켜져 있으면 색 그룹 아래 바탕 색이 된다. 범례 줄은 많은 태그 순으로 몇 개만 적는다
+  function tagColors(visible: ReadonlySet<string>, grouped: ReadonlySet<string>): Map<string, string> | null {
+    const legend = byId('tag-legend');
+    legend.hidden = !tagBox.checked;
+    if (!tagBox.checked) return null;
+    const { colors, legend: items, missing } = tagColorsOf(pages().values(), visible, tagChoice(), grouped);
+    const shown = items.slice(0, TAG_LEGEND_ITEMS).map((item) => legendItem(palette.notion[item.color], `#${item.value} ${item.pages}개`));
+    const rest = items.length - TAG_LEGEND_ITEMS;
+    const notes = [
+      ...(rest > 0 ? [`그 밖의 태그 ${rest}개`] : []),
+      ...(items.length === 0 ? ['색이 정해진 태그가 없어요(Notion 기본색 태그는 칠하지 않아요)'] : []),
+      ...(missing > 0 && !demo ? [`색 정보가 없는 페이지 ${missing}개: "다시 만들기"를 한 번 누르면 Notion 태그 색을 받아요`] : []),
+    ].map((text) => Object.assign(document.createElement('span'), { textContent: text }));
+    legend.replaceChildren(...shown, ...notes);
+    return new Map([...colors].map(([id, color]) => [id, palette.notion[color]]));
+  }
+
+  // 상위 페이지 고리는 모든 페이지로 따지고(중간 페이지가 숨겨져도 그 아래가 빠지지 않게), 칠하고 세는 것은 보이는 점만.
+  // 칠하는 차례: 색 그룹 → 태그별 색 → 종류·DB별 색
   function applyGroups(): void {
     const legend = byId('group-legend');
     legend.hidden = groups.length === 0;
-    if (groups.length === 0 && nodeColors === null) return;
+    if (groups.length === 0 && !tagBox.checked && nodeColors === null) {
+      byId('tag-legend').hidden = true;
+      return;
+    }
     const visible = new Set(graph().nodes.map((node) => node.id));
-    assigned = new Map([...assignGroups([...pages().values()], groups, tagChoice())].filter(([id]) => visible.has(id)));
+    assigned = groups.length === 0 ? new Map() : new Map([...assignGroups([...pages().values()], groups, tagChoice())].filter(([id]) => visible.has(id)));
+    // 색 그룹이 칠한 페이지는 태그 색 범례에서 세지 않는다(그려진 색과 숫자가 맞게)
+    const base = tagColors(visible, new Set(assigned.keys()));
     const counts = groups.map(() => 0);
-    nodeColors = groups.length === 0 ? null : new Map();
+    nodeColors = groups.length === 0 && (base === null || base.size === 0) ? null : new Map(base ?? []);
     for (const [id, index] of assigned) {
       counts[index] = (counts[index] ?? 0) + 1;
       const color = palette.groups[groups[index]?.color ?? 0];
@@ -136,6 +163,7 @@ export function createColorsController({ demo, palette, notice, graph, pages, vi
   });
   panel?.addEventListener('toggle', () => renderEditor(true));
   dbBox.addEventListener('change', applyDatabaseColors);
+  tagBox.addEventListener('change', applyGroups);
   if (!demo) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;

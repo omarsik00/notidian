@@ -140,7 +140,7 @@ function setData(pages: PageRecord[], links: RawLink[]): void {
   storeLinks = links;
   // 동기화 블록 연결(F-43)은 저장된 원본·사본 블록에서 만들어 다른 연결과 똑같이 그린다(근거·경로)
   rawLinks = [...withSyncedLinks(pages, links)];
-  groupNodes.setPages(pages);
+  groupNodes.setData(pages, rawLinks);
 }
 // 태그 점(F-48)·태그로 쓸 속성(F-49)·DB 점(F-52). 색 그룹의 태그 조건도 같은 속성 선택을 쓴다
 const refreshLegend = setupLegendCard();
@@ -302,6 +302,7 @@ function rebuild(): void {
   ({ graph: fullGraph, kindVisible, rows, groupRows, links: shownLinks } = visibleGraph(rawPages, rawLinks, {
     hierarchy: hierarchyBox.checked,
     hidden,
+    relationRoles: groupNodes.roles(),
     hiddenLinks: hiddenLinksOf(),
     hideIsolated: isolatedBox.checked,
     editedDays: period.days(),

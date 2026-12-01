@@ -80,11 +80,17 @@
             </label>
             <label><input id="isolated" type="checkbox" />연결 없는 페이지 숨기기</label>
             <label><input id="db-colors" type="checkbox" />DB별로 색 나누기</label>
+            <label><input id="tag-colors" type="checkbox" />태그별로 색 나누기(Notion 태그 색)</label>
             <label><input id="recent" type="checkbox" checked /><span class="swatch recent" aria-hidden="true"></span>최근 7일 안에 고친 페이지 표시</label>
             <div class="tag-nodes" role="group" aria-labelledby="tag-props-title">
               <span class="panel-title" id="tag-props-title">태그로 쓸 속성</span>
               <span class="hint" id="tag-props-hint">도구줄의 "태그 점"과 색 그룹의 태그 조건이 함께 써요. 다중 선택 속성은 기본으로 켜져 있어요</span>
               <ul id="tag-prop-list" aria-describedby="tag-props-hint"></ul>
+            </div>
+            <div class="tag-nodes" role="group" aria-labelledby="relation-roles-title">
+              <span class="panel-title" id="relation-roles-title">relation 속성 역할</span>
+              <span class="hint" id="relation-roles-hint">DB 하위 항목·종속성 속성을 하위 항목 선(상위 → 하위)·종속성 선(막는 일 → 막히는 일)으로 그려요. 이름으로 짐작하고, 틀리면 여기서 고쳐요</span>
+              <ul id="relation-role-list" aria-describedby="relation-roles-hint"></ul>
             </div>
             <div class="link-kinds" role="group" aria-labelledby="link-kinds-title" aria-describedby="link-kinds-hint">
               <span class="panel-title" id="link-kinds-title">선 종류</span>
@@ -93,6 +99,8 @@
               <button id="link-link" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>링크</button>
               <button id="link-linkToPage" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>페이지로 연결</button>
               <button id="link-relation" class="kind" type="button" aria-pressed="true"><svg class="line-swatch double" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg>relation</button>
+              <button id="link-subItem" class="kind" type="button" aria-pressed="true"><svg class="line-swatch subitem" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>하위 항목</button>
+              <button id="link-dependency" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dependency" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg>종속성</button>
               <button id="link-synced" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dotted" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>동기화 블록</button>
             </div>
             <label class="resurface-mode">"다른 페이지"로 꺼낼 것
@@ -138,6 +146,7 @@
       </div>
       <p id="demo-banner" class="row demo" hidden>예시 데이터로 보는 중이에요. 실제 노션과는 상관없는 가짜 페이지예요. <button id="demo-exit" type="button">내 연결 지도로 돌아가기</button></p>
       <div id="db-legend" class="row legend-db" role="group" aria-label="DB별 색" hidden></div>
+      <div id="tag-legend" class="row legend-db" role="group" aria-label="태그별 색: 그 색으로 칠한 페이지 수(페이지마다 첫 태그 기준)" title="숫자는 그 태그 색으로 칠한 페이지 수예요(페이지마다 첫 태그 하나로 칠해요)" hidden></div>
       <div id="group-legend" class="row legend-db" role="group" aria-label="색 그룹" hidden></div>
       <p id="period-banner" class="row legend-db period-banner" hidden><span id="period-text"></span><button id="period-clear" type="button">전체 보기</button></p>
       <div id="status-row" class="row">
@@ -180,6 +189,8 @@
               <li data-from="link-link"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>본문 링크<span class="state"></span></li>
               <li data-from="link-linkToPage"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>페이지로 연결<span class="state"></span></li>
               <li data-from="link-relation"><span class="mark" aria-hidden="true"><svg class="line-swatch double" viewBox="0 0 24 10"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg></span>relation 속성<span class="state"></span></li>
+              <li data-from="link-subItem"><span class="mark" aria-hidden="true"><svg class="line-swatch subitem" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>DB 하위 항목(상위 → 하위)<span class="state"></span></li>
+              <li data-from="link-dependency"><span class="mark" aria-hidden="true"><svg class="line-swatch dependency" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg></span>종속성(막는 일 → 막히는 일)<span class="state"></span></li>
               <li data-from="link-synced"><span class="mark" aria-hidden="true"><svg class="line-swatch dotted" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>동기화 블록<span class="state"></span></li>
               <li data-from="hierarchy"><span class="mark" aria-hidden="true"><svg class="line-swatch dashed" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>하위 페이지 선<span class="state"></span></li>
               <li><span class="mark" aria-hidden="true"><svg class="line-swatch thin" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>가는 선: DB 점·태그 점에 속함</li>

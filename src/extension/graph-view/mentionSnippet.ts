@@ -21,7 +21,7 @@ export function mentionSnippet(mention: Mention): HTMLSpanElement {
   return snippet;
 }
 
-const KIND_TEXT: Record<LinkKind, string> = { mention: '@언급', link: '링크', linkToPage: '페이지로 연결 블록', relation: 'relation', synced: '동기화 블록' };
+const KIND_TEXT: Record<LinkKind, string> = { mention: '@언급', link: '링크', linkToPage: '페이지로 연결 블록', relation: 'relation', synced: '동기화 블록', subItem: '하위 항목', dependency: '종속성' };
 
 /** 연결 근거 한 줄(F-28·F-29): "@언급 · 속성 "관련" · “…앞 <strong>찾은 글자</strong> 뒤…”". 근거를 모으기 전 연결이면 null. */
 export function evidenceLine(evidence: LinkEvidence | undefined): HTMLSpanElement | null {

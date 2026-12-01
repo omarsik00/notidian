@@ -4,9 +4,9 @@ import type { SavedView } from '../../graph/savedViews.ts';
 import { byId } from '../dom.ts';
 
 // 저장할 보기 옵션: 눌림 버튼(점·선 종류), 체크 상자(도구줄 스위치·보기 메뉴), 선택 칸(단계·고친 때)
-const PRESSED = ['legend-page', 'legend-db', 'legend-unreadable', 'link-mention', 'link-link', 'link-linkToPage', 'link-relation', 'link-synced'];
+const PRESSED = ['legend-page', 'legend-db', 'legend-unreadable', 'link-mention', 'link-link', 'link-linkToPage', 'link-relation', 'link-subItem', 'link-dependency', 'link-synced'];
 // 주변만(local)은 중심 페이지를 고른 뒤에 켜야 해서 따로 맨 끝에 맞춘다
-const CHECKED = ['hierarchy', 'db-nodes', 'tag-nodes', 'isolated', 'db-colors', 'recent'];
+const CHECKED = ['hierarchy', 'db-nodes', 'tag-nodes', 'isolated', 'db-colors', 'tag-colors', 'recent'];
 const SELECTS = ['local-depth', 'edited-days'];
 
 interface SavedViewsDeps {
@@ -103,10 +103,12 @@ export function setupSavedViews({ demo, notice, selected, select }: SavedViewsDe
     const { controls } = view;
     for (const id of PRESSED) {
       const button = byId(id);
-      const on = controls[id];
+      // 나중에 생긴 선 종류(예: 하위 항목·종속성)는 옛 보기에 없다: 기본값(보임)으로 둔다
+      const on = controls[id] ?? true;
       if (typeof on === 'boolean' && (button.getAttribute('aria-pressed') !== 'false') !== on) button.click();
     }
-    for (const id of CHECKED) setChecked(id, controls[id]);
+    // 나중에 생긴 스위치(예: 태그별 색)는 옛 보기에 없다: 저장할 때 없던 것이므로 끈다
+    for (const id of CHECKED) setChecked(id, controls[id] ?? false);
     for (const id of SELECTS) {
       const field = byId<HTMLSelectElement>(id);
       const value = controls[id];

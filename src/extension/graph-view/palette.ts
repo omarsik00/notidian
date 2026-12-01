@@ -1,3 +1,4 @@
+import type { NotionColor } from '../../graph/types.ts';
 export interface Palette {
   background: string;
   text: string;
@@ -23,6 +24,11 @@ export interface Palette {
   recent: string;
   /** 태그 점(F-48). 분류 색(페이지·DB·그룹)과 겹치지 않는 차분한 돌색. 마름모 모양으로도 구분한다 */
   tag: string;
+  /**
+   * 태그별 색: Notion 선택지 색(기본색 제외)을 Notion 글자색 계열로 옮긴 값. 바탕과 3:1 이상(밝은 테마 노랑만 어둡게 고쳤다).
+   * shortcut: 아홉 색끼리·다른 분류 색과의 색각 이상 구분은 검사하지 않았다. 범례 줄에 태그 이름을 적어 색만으로 구분하지 않게 한다
+   */
+  notion: Readonly<Record<NotionColor, string>>;
 }
 
 // 글자는 배경과 4.5:1, 점·선은 3:1 이상(WCAG 2.1 AA, NF-3). 값은 tests/palette.test.ts가 계산으로 검사한다.
@@ -48,6 +54,7 @@ export const LIGHT: Palette = {
   focus: '#c01c28',
   recent: '#37352f',
   tag: '#78716c',
+  notion: { gray: '#787774', brown: '#9f6b53', orange: '#d9730d', yellow: '#b08022', green: '#448361', blue: '#337ea9', purple: '#9065b0', pink: '#c14c8a', red: '#d44c47' },
 };
 
 export const DARK: Palette = {
@@ -65,6 +72,7 @@ export const DARK: Palette = {
   focus: '#ffd54a',
   recent: '#e6e6e3',
   tag: '#a8a29e',
+  notion: { gray: '#9b9b9b', brown: '#ba856f', orange: '#c77d48', yellow: '#ca9849', green: '#529e72', blue: '#5e87c9', purple: '#9d68d3', pink: '#d15796', red: '#df5452' },
 };
 
 /**

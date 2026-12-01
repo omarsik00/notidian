@@ -23,9 +23,9 @@ function isHidden(node: GraphNode, hidden: KindFilter): boolean {
  * 그래프를 만들기 전 연결에 적용해 연결 수·읽을 수 없는 점·목록·경로가 남은 연결을 따르게 한다
  */
 // 근거는 종류별로 나눠 저장하지 않아서, 남은 종류가 가질 수 없는 항목만 뺀다.
-// 문장(앞뒤 글자)은 @언급·링크에서, 속성 이름은 relation·속성 속 @언급·URL 속성(링크)에서만 나온다
+// 문장(앞뒤 글자)은 @언급·링크에서, 속성 이름은 relation(하위 항목·종속성 포함)·속성 속 @언급·URL 속성(링크)에서만 나온다
 const TEXT_KINDS: readonly LinkKind[] = ['mention', 'link'];
-const PROPERTY_KINDS: readonly LinkKind[] = ['relation', 'mention', 'link'];
+const PROPERTY_KINDS: readonly LinkKind[] = ['relation', 'subItem', 'dependency', 'mention', 'link'];
 
 function narrowEvidence(evidence: LinkEvidence | undefined, kinds: LinkKind[]): LinkEvidence {
   const narrowed: LinkEvidence = { ...evidence, kinds };
