@@ -1,6 +1,17 @@
 # Intent
 
-## 현재 작업: DB 하위 항목·종속성 (2026-12-01)
+## 현재 작업: UI 전면 개편 (2026-12-01)
+참조: [20 UI 전면 개편](./docs/20-ui-redesign.md) F-56~F-63, [02 화면·흐름](./docs/02-screens-flow.md), [03 PRD](./docs/03-prd.md)
+
+| 항목 | 내용 |
+|---|---|
+| 문제 | 그래프 화면은 지도 위에 줄이 3~4개 쌓이고(옆 패널 높이의 약 30%), "보기" 메뉴 하나에 25개 항목이 섞여 있다. 설정 화면은 카드 5개가 세로로 늘어서 무엇이 중요한지 안 보인다. |
+| 기대 결과 | 지도 꽉 채움 + 위 칩 줄·보기 탭, 왼쪽 구역별 필터 패널, 오른쪽 서랍(좁으면 아래 시트), 점 옆 도구줄, ⌘K 명령 창, 아래 검색 알약·⚙. 설정은 상태 판·왼쪽 목차·한 줄 설정·개인정보 요약·위험 구역. 밝게·어둡게, 360~1280px. |
+| 영향 범위 | graph.html·options.html, graph-view/*(hud·commands·palette·nodeToolbar·overlays·selectionDrawer·fitMath 새로), options/*(Preact), ui/·ui.css(토큰), graph/commandPalette·filterSummary, 단위 시험·화면 점검, 문서(20·01·02·04·18·CHANGELOG·qa-guide). |
+| 제약 | main.ts 500줄 이하, 새 라이브러리는 preact 11.2.0 하나(승인), 기존 그래프 계산·그리기·저장 형식 그대로, Notion 요청 그대로. |
+| 열린 질문 | 실제 키보드 ⌘K(옆 패널에서 Chrome이 가로채는지), 실제 화면 읽기 프로그램, 실제 데이터로 눈 확인(사용자). |
+
+## 지난 작업: DB 하위 항목·종속성 (2026-12-01, 완료)
 참조: [18](./docs/18-tags-databases.md) "DB 하위 항목·종속성" F-55, [17 선 종류](./docs/17-link-styles.md) F-41·F-44
 
 | 항목 | 내용 |
