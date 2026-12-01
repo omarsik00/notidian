@@ -18,6 +18,9 @@ for (const [name, palette] of [['밝은 테마', LIGHT], ['어두운 테마', DA
     // 색 그룹 여섯 색(F-35)도 바탕과 3:1 이상이고 서로 다른 색이다
     assert.equal(new Set(palette.groups).size, 6);
     for (const color of palette.groups) assert.ok(contrastRatio(color, palette.background) >= 3, `group ${color} ${contrastRatio(color, palette.background).toFixed(2)}`);
+    // 태그별 색: Notion 선택지 색 아홉 가지(기본색 제외)도 바탕과 3:1 이상이고 서로 다르다
+    assert.equal(new Set(Object.values(palette.notion)).size, 9);
+    for (const [name, color] of Object.entries(palette.notion)) assert.ok(contrastRatio(color, palette.background) >= 3, `notion ${name} ${color} ${contrastRatio(color, palette.background).toFixed(2)}`);
   });
 }
 

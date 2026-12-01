@@ -43,7 +43,7 @@ export async function linkKinds(browser: Browser, check: Check): Promise<void> {
   const narrow = await browser.open(browser.ext('graph.html?mode=side&demo=1'), { width: 360, height: 800 });
   await waitFor(narrow, `!!document.querySelector('#graph canvas')`);
   await narrow.run(`document.querySelector('details.options').open = true`);
-  await expect(check, narrow, '선 종류: 360px에서 버튼 다섯 개가 보이고 가로 넘침 없음', `document.querySelectorAll('.link-kinds button').length === 5 && ${NO_HSCROLL}`);
+  await expect(check, narrow, '선 종류: 360px에서 버튼 일곱 개(하위 항목·종속성 포함)가 보이고 가로 넘침 없음', `document.querySelectorAll('.link-kinds button').length === 7 && ${NO_HSCROLL}`);
   await narrow.run(`document.getElementById('link-kinds-title').scrollIntoView()`);
   await narrow.shot('link-kinds-360');
 }
@@ -77,7 +77,7 @@ export async function legendCard(browser: Browser, check: Check): Promise<void> 
   await demo.run(`document.querySelector('#graph-legend summary').click()`);
   const off = `['db-nodes', 'tag-nodes', 'hierarchy'].every((id) => document.querySelector('#graph-legend [data-from="' + id + '"] .state').textContent === '꺼짐')`;
   const counts = `[...document.querySelectorAll('#graph-legend ul')].map((ul) => ul.children.length).join(',')`;
-  await expect(check, demo, '범례: 펼치면 점 6줄·선 7줄, 꺼진 DB 점·태그 점·하위 페이지 선은 "꺼짐"', `${counts} === '6,7' && ${off}`, counts);
+  await expect(check, demo, '범례: 펼치면 점 6줄·선 9줄(하위 항목·종속성 포함), 꺼진 DB 점·태그 점·하위 페이지 선은 "꺼짐"', `${counts} === '6,9' && ${off}`, counts);
   await demo.run(`document.getElementById('tag-nodes').click(); document.getElementById('link-relation').click()`);
   await expect(check, demo, '범례: 태그 점을 켜면 "꺼짐"이 사라지고, relation을 숨기면 "숨김"', `${stateOf('tag-nodes')} === '' && ${stateOf('link-relation')} === '숨김' && ${rowOf('link-relation')}.classList.contains('off')`, `[${stateOf('tag-nodes')}, ${stateOf('link-relation')}]`);
   await demo.run(`document.getElementById('tag-nodes').click(); document.getElementById('link-relation').click()`);

@@ -30,7 +30,7 @@ test('A→B와 B→A는 양쪽 화살표 한 선', () => {
     { from: 'a', to: 'b' },
     { from: 'b', to: 'a' },
   ]);
-  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: true, kinds: ['link'] }]);
+  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: true, kinds: ['link'], directions: { forward: ['link'], back: ['link'] } }]);
 });
 
 test('자기 자신을 가리키는 연결은 버린다', () => {

@@ -5,7 +5,7 @@ import { assignGroups, groupLabel, parseGroups } from '../src/graph/colorGroups.
 import { localSubgraph, SHOW_ALL } from '../src/graph/filter.ts';
 import { shortestPath } from '../src/graph/path.ts';
 import { buildRows } from '../src/graph/rows.ts';
-import { foundTagProperties, membersOf, tagOn, tagPropertiesOf, tagValues, withTagNodes } from '../src/graph/tags.ts';
+import { foundTagProperties, membersOf, tagColorsOf, tagOn, tagPropertiesOf, tagValues, withTagNodes } from '../src/graph/tags.ts';
 import type { PageRecord, PageTag, RawLink } from '../src/graph/types.ts';
 import { visibleGraph } from '../src/graph/visibleGraph.ts';
 import { summarizePage } from '../src/notion/pageMapping.ts';
@@ -127,4 +127,56 @@ test('태그 점 이름표: 태그로 쓰는 속성이 둘 이상이면 속성 �
   assert.deepEqual(tagPropertiesOf(two, 'tag:1', {}), ['우선순위', '태그']);
   assert.deepEqual(tagPropertiesOf(one, 'tag:1', {}), ['태그']);
   assert.deepEqual(tagPropertiesOf(one, 'tag:없음', {}), []);
+});
+
+test('태그 색 추출: Notion 선택지 색을 함께 저장하고, 모르는 색 이름은 기본색으로 둔다(태그별 색)', () => {
+  const summary = summarizePage({
+    id: '11111111-1111-1111-1111-111111111111',
+    properties: {
+      태그: { type: 'multi_select', multi_select: [{ name: '디자인', color: 'blue' }, { name: '백엔드', color: 'rainbow' }] },
+      상태: { type: 'select', select: { name: '진행 중', color: 'green' } },
+    },
+  });
+  assert.deepEqual(summary?.tags, [{ ...multi('디자인'), color: 'blue' }, { ...multi('백엔드'), color: 'default' }, { ...pick('진행 중'), color: 'green' }], '모르는 색은 칠하지 않지만 받은 것으로 친다(다시 만들기 안내가 남지 않게)');
+  const plain = summarizePage({ id: '11111111-1111-1111-1111-111111111111', properties: { 태그: { type: 'multi_select', multi_select: [{ name: '기타', color: 'default' }] } } });
+  assert.deepEqual(plain?.tags, [{ ...multi('기타'), color: 'default' }], '기본색도 저장한다(색을 아직 안 받은 옛 태그와 구분)');
+});
+
+test('태그별 색: 켠 속성의 첫 태그 색으로 페이지와 태그 점을 칠하고, 색 정보가 없거나 기본색이면 칠하지 않는다. 범례는 많은 순(태그별 색)', () => {
+  const pages = [
+    page('a', { tags: [{ ...pick('진행 중'), color: 'green' }, { ...multi('디자인'), color: 'blue' }] }),
+    page('b', { tags: [{ ...multi('디자인'), color: 'blue' }] }),
+    page('c', { tags: [{ ...multi('기타'), color: 'default' }] }),
+    page('d', { tags: [multi('옛 태그')] }),
+    page('hidden', { tags: [{ ...multi('디자인'), color: 'blue' }] }),
+    page('locked', { status: 'unreadable', tags: [{ ...multi('디자인'), color: 'red' }] }),
+  ];
+  const shown = new Set(['a', 'b', 'c', 'd', 'locked', 'tag:디자인']);
+  const result = tagColorsOf(pages, shown, {});
+  assert.deepEqual([...result.colors].sort(), [['a', 'blue'], ['b', 'blue'], ['tag:디자인', 'blue']], '선택 속성(상태)은 기본으로 꺼져 있어 a도 다중 선택의 첫 태그 색');
+  assert.deepEqual(result.legend, [{ value: '디자인', color: 'blue', pages: 2 }]);
+  assert.equal(result.missing, 1, '색 정보가 없는 태그를 단 페이지 수(다시 만들기 안내). 기본색 태그(c)는 세지 않는다');
+  const withStatus = tagColorsOf(pages, shown, { 'select:상태': true });
+  assert.equal(withStatus.colors.get('a'), 'green', '켠 속성 중 페이지에 처음 나온 태그');
+});
+
+test('태그별 색: 같은 이름이라도 색이 다르면 범례를 나누고, 태그 점은 가장 많이 쓴 색. 색 그룹이 칠한 페이지는 세지 않는다(태그별 색)', () => {
+  const pages = [
+    page('a', { tags: [{ ...multi('디자인'), color: 'blue' }] }),
+    page('b', { tags: [{ ...multi('디자인'), color: 'red' }] }),
+    page('c', { tags: [{ ...multi('디자인'), color: 'red' }] }),
+    page('d', { tags: [{ ...multi('디자인'), color: 'red' }] }),
+  ];
+  const shown = new Set(['a', 'b', 'c', 'd', 'tag:디자인']);
+  const result = tagColorsOf(pages, shown, {});
+  assert.deepEqual(result.legend, [
+    { value: '디자인', color: 'red', pages: 3 },
+    { value: '디자인', color: 'blue', pages: 1 },
+  ]);
+  assert.equal(result.colors.get('tag:디자인'), 'red', '먼저 본 색(blue)이 아니라 가장 많은 색');
+  const grouped = tagColorsOf(pages, shown, {}, new Set(['b', 'c']));
+  assert.deepEqual(grouped.legend, [{ value: '디자인', color: 'blue', pages: 1 }, { value: '디자인', color: 'red', pages: 1 }].sort((x, y) => x.color.localeCompare(y.color)));
+  assert.equal(grouped.colors.has('b'), false, '색 그룹이 칠한 페이지는 태그 색을 주지 않는다');
+  const old = [page('x', { tags: [multi('옛 태그')] }), page('y', { tags: [multi('옛 태그')] })];
+  assert.equal(tagColorsOf(old, new Set(['x', 'y']), {}, new Set(['x'])).missing, 1, '색 그룹이 칠한 페이지는 색 정보가 없어도 다시 만들기 안내에 세지 않는다');
 });

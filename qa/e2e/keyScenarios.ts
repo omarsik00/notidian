@@ -81,3 +81,45 @@ export async function savedViews(browser: Browser, check: Check): Promise<void> 
   await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy !== true)`);
   await page.close();
 }
+
+// 태그별 색: "보기"의 "태그별로 색 나누기"를 켜면 범례 줄에 태그 이름·개수(많은 순), 끄면 사라진다. 예시 데이터(Notion 색이 든 태그)를 쓴다
+export async function tagColors(browser: Browser, check: Check): Promise<void> {
+  const demo = await browser.open(browser.ext('graph.html?mode=full&demo=1'));
+  await waitFor(demo, `!!document.querySelector('#graph canvas')`);
+  const legend = `document.getElementById('tag-legend')`;
+  await expect(check, demo, '태그별 색: 처음엔 꺼져 있고 범례 줄도 없음', `!document.getElementById('tag-colors').checked && ${legend}.hidden`);
+  await demo.run(`document.getElementById('tag-colors').click()`);
+  await expect(check, demo, '태그별 색: 켜면 범례 줄에 태그 이름·개수(많은 순), 기본색 태그(문서)는 없음, 다시 만들기 안내 없음(예시)', `!${legend}.hidden && ${legend}.textContent === '#디자인 3개#기획 2개#백엔드 1개#프론트 1개'`, `${legend}.textContent`);
+  await demo.shot('tag-colors');
+  await demo.run(`document.getElementById('tag-colors').click()`);
+  await expect(check, demo, '태그별 색: 끄면 범례 줄이 사라짐', `${legend}.hidden`);
+  await demo.close();
+}
+
+// DB 하위 항목·종속성(F-55): 예시 데이터의 "하위 항목/상위 항목"(한국어)·"Blocking/Blocked by"(영어) relation 속성을 이름으로 짐작해 한 방향 선으로 그린다
+export async function relationRoles(browser: Browser, check: Check): Promise<void> {
+  const demo = await browser.open(browser.ext('graph.html?mode=full&demo=1'));
+  await waitFor(demo, `!!document.querySelector('#graph canvas')`);
+  const roleOf = (property: string): string =>
+    `[...document.querySelectorAll('#relation-role-list label')].find((l) => l.textContent.startsWith(${JSON.stringify(`${property} (`)}))?.querySelector('select')?.value`;
+  await expect(check, demo, 'relation 역할: 이름으로 짐작(상위 항목·하위 항목·Blocked by·Blocking), 그 밖은 일반', `${roleOf('상위 항목')} === 'parent' && ${roleOf('하위 항목')} === 'child' && ${roleOf('Blocked by')} === 'blockedBy' && ${roleOf('Blocking')} === 'blocking' && ${roleOf('할 일')} === 'none'`, `[...document.querySelectorAll('#relation-role-list label')].map((l) => l.textContent + '=' + l.querySelector('select')?.value)`);
+  await expect(check, demo, 'relation 역할: 선 종류 버튼에 하위 항목·종속성', `document.getElementById('link-subItem')?.getAttribute('aria-pressed') === 'true' && document.getElementById('link-dependency')?.getAttribute('aria-pressed') === 'true'`);
+  const sent = `[...document.querySelectorAll('#sel-out li')].map((li) => li.textContent).join('|')`;
+  const received = `[...document.querySelectorAll('#sel-in li')].map((li) => li.textContent).join('|')`;
+  await pick(demo, '로그인 화면');
+  await waitFor(demo, `document.getElementById('sel-title').textContent.includes('로그인 화면 만들기')`);
+  await expect(check, demo, '하위 항목: 상위(로그인 화면) → 하위(버그) 한 방향. 받은 연결에 버그가 없음', `${sent}.includes('버그: 그래프 깜빡임') && ${sent}.includes('하위 항목') && !${received}.includes('버그: 그래프 깜빡임')`, `[${sent}, ${received}]`);
+  await pick(demo, '문서 정리');
+  await waitFor(demo, `document.getElementById('sel-title').textContent.includes('문서 정리')`);
+  await expect(check, demo, '종속성: 막는 일(검색 개선) → 막히는 일(문서 정리). 받은 연결에 종속성', `${received}.includes('검색 개선') && ${received}.includes('종속성') && !${sent}.includes('검색 개선')`, `[${sent}, ${received}]`);
+  await demo.run(`document.getElementById('link-dependency').click()`);
+  await expect(check, demo, '종속성을 끄면 그 선만 빠짐', `!${received}.includes('검색 개선')`, received);
+  await demo.run(`document.getElementById('link-dependency').click()`);
+  // 역할을 일반으로 바꾸면 예전처럼 양쪽 relation
+  await demo.run(`(() => { const lists = [...document.querySelectorAll('#relation-role-list label')]; for (const l of lists) if (/^Block/.test(l.textContent)) { const s = l.querySelector('select'); s.value = 'none'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
+  await pick(demo, '문서 정리');
+  await waitFor(demo, `document.getElementById('sel-title').textContent.includes('문서 정리')`);
+  await expect(check, demo, '역할을 일반 relation으로 바꾸면 양쪽 연결로 돌아감', `${received}.includes('검색 개선') && ${sent}.includes('검색 개선') && ${received}.includes('relation')`, `[${sent}, ${received}]`);
+  await demo.shot('relation-roles');
+  await demo.close();
+}

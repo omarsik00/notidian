@@ -17,7 +17,7 @@ test('선 종류: 같은 쌍의 종류를 두 방향 모두 모으고, 근거 �
     { from: 'a', to: 'c' },
   ]);
   assert.deepEqual(merged, [
-    { source: 'a', target: 'b', bidirectional: true, kinds: ['mention', 'relation'] },
+    { source: 'a', target: 'b', bidirectional: true, kinds: ['mention', 'relation'], directions: { forward: ['mention'], back: ['relation', 'mention'] } },
     { source: 'a', target: 'c', bidirectional: false, kinds: ['link'] },
   ]);
 });
