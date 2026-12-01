@@ -1,0 +1,387 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Progress } from '../background/types.ts';
+import { describeProgress } from '../progressText.ts';
+import { Icon } from '../ui/Icon.tsx';
+import type { IconName } from '../ui/icons.ts';
+import { Segmented } from '../ui/Segmented.tsx';
+import { SettingRow } from '../ui/SettingRow.tsx';
+import { Switch } from '../ui/Switch.tsx';
+import { useStore } from '../ui/useStore.ts';
+import { chooseKind, clearToken, openDemo, openGraph, optionsStore, runIndex, saveToken, setAutoRefresh, setSessionOnly } from './state.ts';
+import { autoRefreshText, statusOf } from './status.ts';
+import { computeSteps, STEP_STATE_TEXT } from './steps.ts';
+
+const SECTIONS = [
+  { id: 'start', label: '시작하기', icon: 'key' },
+  { id: 'index', label: '연결 지도', icon: 'graph' },
+  { id: 'unreadable', label: '읽지 못한 페이지', icon: 'alert' },
+  { id: 'privacy', label: '데이터와 개인정보', icon: 'shield' },
+] as const satisfies readonly { id: string; label: string; icon: IconName }[];
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+const AUTO_REFRESH_OPTIONS = [
+  { value: 0, label: '끔' },
+  { value: 30, label: '30분마다' },
+  { value: 60, label: '1시간마다' },
+  { value: 1440, label: '하루 한 번' },
+];
+
+function startLabel(phase: Progress['phase']): string {
+  if (phase === 'paused' || phase === 'error') return '이어서 만들기';
+  return phase === 'done' ? '다시 만들기' : '연결 지도 만들기';
+}
+
+/** 맨 위 상태 판(S1): 지금 상태·페이지 수·마지막 갱신·자동 갱신, 큰 "그래프 열기", 준비 3단계 */
+function StatusPanel() {
+  const state = useStore(optionsStore);
+  const { tone, title } = statusOf(state.hasToken, state.progress.phase);
+  const steps = computeSteps(state.hasToken, state.progress.phase);
+  const running = state.progress.phase === 'running';
+  return (
+    <section class="status-panel" aria-labelledby="status-title">
+      <div class="status-main">
+        <div class="status-text">
+          <h2 id="status-title">
+            <span class="status-dot" data-tone={tone} aria-hidden="true" />
+            {title}
+          </h2>
+          <p class="status-meta">
+            <span id="progress">{describeProgress(state.progress, state.now)}</span>
+            {state.hasToken ? <span class="muted"> · {autoRefreshText(state.autoRefresh)}</span> : null}
+          </p>
+          {running && state.progress.discovered > 0 ? <progress class="status-progress" max={state.progress.discovered} value={state.progress.read} aria-label="읽은 페이지" /> : null}
+        </div>
+        <div class="status-actions">
+          <button id="open-graph" type="button" class="primary big" disabled={state.progress.phase === 'idle'} onClick={openGraph}>
+            <Icon name="graph" />
+            그래프 열기
+          </button>
+          <button id="open-demo" type="button" onClick={openDemo} title="토큰 없이 예시 데이터로 써 봐요(저장되지 않아요)">
+            예시로 둘러보기
+          </button>
+        </div>
+      </div>
+      <ol id="steps" class="stepper" aria-label="준비 단계">
+        {steps.map((step, index) => (
+          <li key={step.label} data-state={step.state} aria-current={step.state === 'active' ? 'step' : undefined}>
+            <span class="step-mark" aria-hidden="true">
+              {step.state === 'done' ? <Icon name="check" size={12} /> : index + 1}
+            </span>
+            <span>{step.label}</span>
+            <span class="sr-only"> — {STEP_STATE_TEXT[step.state]}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** 왼쪽 목차(S2). 좁으면 위쪽 가로 탭. 지금 보이는 구역을 aria-current로 표시한다 */
+function Toc({ current }: { current: SectionId }) {
+  const state = useStore(optionsStore);
+  return (
+    <nav class="toc" aria-label="설정 목차">
+      {SECTIONS.map((section) => (
+        <a key={section.id} href={`#${section.id}`} title={section.label} aria-current={current === section.id ? 'location' : undefined}>
+          <Icon name={section.icon} />
+          <span>{section.label}</span>
+          {section.id === 'start' && state.hasToken ? <span class="toc-done" aria-label="완료">✓</span> : null}
+          {section.id === 'unreadable' && state.unreadableTotal > 0 ? <span class="toc-count">{state.unreadableTotal}</span> : null}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function TokenGuide() {
+  return (
+    <ol class="guide">
+      <li>
+        Notion에서 <b>내부 연결</b>을 만들고 권한은 <b>콘텐츠 읽기</b>만 켜요. (
+        <a href="https://developers.notion.com/guides/connections-and-tokens/internal-connections" target="_blank" rel="noreferrer">
+          공식 안내
+        </a>
+        )
+      </li>
+      <li>
+        읽을 <b>상위 페이지</b>를 열고 오른쪽 위 ⋯ → 연결에서 방금 만든 연결을 추가해요. 하위 페이지도 함께 읽혀요.
+      </li>
+      <li>연결의 토큰을 복사해서 아래에 붙여 넣어요.</li>
+    </ol>
+  );
+}
+
+function StartSection() {
+  const state = useStore(optionsStore);
+  const input = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const status = state.tokenStatus || (state.hasToken ? '토큰이 저장돼 있어요. 바꾸려면 새 토큰을 넣고 다시 저장하세요.' : '아직 토큰이 없어요.');
+
+  async function save(event: Event): Promise<void> {
+    event.preventDefault();
+    const field = input.current;
+    if (!field || saving) return;
+    setSaving(true);
+    try {
+      if (await saveToken(field.value)) field.value = '';
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section id="start" class="section" aria-labelledby="start-title">
+      <h2 id="start-title">시작하기</h2>
+      {state.hasToken ? (
+        <details class="guide-box">
+          <summary>토큰 준비 방법 다시 보기</summary>
+          <TokenGuide />
+        </details>
+      ) : (
+        <div class="guide-box open">
+          <p class="lead">3단계로 토큰을 준비해요.</p>
+          <TokenGuide />
+        </div>
+      )}
+      <div class="card">
+        <SettingRow title="토큰 종류" desc="내부 연결 토큰은 읽기 권한만 켤 수 있어 더 안전해요.">
+          <Segmented
+            label="토큰 종류"
+            value={state.tokenKind}
+            onChange={chooseKind}
+            options={[
+              { value: 'internal', label: '내부 연결 (권장)' },
+              { value: 'pat', label: '개인 접근 토큰' },
+            ]}
+          />
+        </SettingRow>
+        {state.tokenKind === 'pat' ? (
+          <p id="pat-warning" class="warning" role="alert">
+            PAT는 읽기 전용으로 만들 수 없어요. 토큰이 새면 Notion 내용을 바꾸거나 지울 수 있어요. 가능하면 내부 연결 토큰을 쓰세요.
+          </p>
+        ) : null}
+        <form class="token-form" onSubmit={(event) => void save(event)}>
+          <label for="token" class="title">
+            토큰
+          </label>
+          <div class="token-row">
+            <input id="token" ref={input} type="password" autocomplete="off" spellcheck={false} aria-describedby="token-status" aria-invalid={state.tokenInvalid} placeholder={state.hasToken ? '새 토큰으로 바꾸기' : 'ntn_… 또는 secret_…'} />
+            <button id="save-token" type="submit" class="primary" disabled={saving}>
+              확인하고 저장
+            </button>
+          </div>
+          <p id="token-status" class="field-status" role="status" aria-live="polite" data-tone={state.tokenInvalid ? 'error' : undefined}>
+            {status}
+          </p>
+        </form>
+        <SettingRow
+          title={<label for="token-session">브라우저를 닫으면 토큰 지우기</label>}
+          desc="토큰을 디스크에 남기지 않고 메모리에만 둬요."
+          more="더 안전하지만, 브라우저를 다시 켜거나 확장이 새로고침·업데이트될 때마다 토큰을 다시 넣어야 하고, 그동안은 자동으로 다시 만들지 않아요."
+        >
+          <Switch id="token-session" checked={state.tokenInSession} disabled={state.movingToken} onChange={(next) => void setSessionOnly(next)}>
+            <span class="sr-only">브라우저를 닫으면 토큰 지우기</span>
+          </Switch>
+        </SettingRow>
+      </div>
+      <p class="hint">토큰은 이 브라우저에만 저장돼요. 암호화되지 않아서 같은 컴퓨터 계정의 다른 프로그램이 읽을 수 있어요.</p>
+    </section>
+  );
+}
+
+function IndexSection() {
+  const state = useStore(optionsStore);
+  const { phase } = state.progress;
+  const running = phase === 'running';
+  return (
+    <section id="index" class="section" aria-labelledby="index-title">
+      <h2 id="index-title">연결 지도</h2>
+      <div class="card">
+        <SettingRow title="연결 지도 만들기" desc="처음에는 몇 분 걸려요. 중간에 끊겨도 이어서 읽어요." more="Notion 검색이 수십 초 늦게 반영될 수 있어서, 방금 고친 내용은 잠시 뒤에 보일 수 있어요.">
+          <button id="index-stop" type="button" disabled={!running} onClick={() => void runIndex('stop')}>
+            멈추기
+          </button>
+          <button id="index-start" type="button" class="primary" aria-describedby={state.hasToken ? undefined : 'start-hint'} disabled={running || !state.hasToken} onClick={() => void runIndex('start')}>
+            {startLabel(phase)}
+          </button>
+        </SettingRow>
+        <p id="index-command-status" class="field-status" role="status" data-tone="error">
+          {state.commandStatus}
+        </p>
+        {state.hasToken ? null : (
+          <p id="start-hint" class="hint">
+            먼저 <a href="#start">시작하기</a>에서 토큰을 저장해 주세요.
+          </p>
+        )}
+        <SettingRow
+          title={<label for="auto-refresh">자동으로 다시 만들기</label>}
+          desc="바뀐 페이지만 다시 읽어서, 바뀐 게 없으면 금방 끝나요."
+          more='브라우저가 켜져 있을 때만 돌아요. 직접 "멈추기"를 눌렀으면 건너뛰고, 자동으로 만들다 Notion이 잠시 막거나 오류가 나면 다음 주기에 이어서 해요.'
+        >
+          <select id="auto-refresh" value={String(state.autoRefresh)} onChange={(event) => setAutoRefresh(Number(event.currentTarget.value))}>
+            {AUTO_REFRESH_OPTIONS.map((option) => (
+              <option key={option.value} value={String(option.value)}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <p id="auto-refresh-status" class="field-status" role="status" data-tone="error">
+          {state.autoRefreshStatus}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function UnreadableSection() {
+  const state = useStore(optionsStore);
+  return (
+    <section id="unreadable" class="section" aria-labelledby="unreadable-title">
+      <h2 id="unreadable-title">읽지 못한 페이지</h2>
+      <div class="card">
+        <p id="unreadable-summary">{state.unreadableLead}</p>
+        {state.unreadable.length > 0 ? (
+          <>
+            <ul id="unreadable-list" class="plain-list">
+              {state.unreadable.map((item) => (
+                <li key={item.id}>
+                  <span class="item-title">{item.title}</span>
+                  <span class="muted">{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+            <p class="hint">Notion에서 그 페이지(또는 상위 페이지)의 ⋯ → 연결에 이 연결을 추가한 뒤 "다시 만들기"를 눌러 주세요.</p>
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+const PRIVACY: readonly { icon: IconName; title: string; text: string }[] = [
+  { icon: 'browser', title: '이 브라우저 안에만', text: '토큰과 연결 지도는 이 브라우저에만 저장돼요.' },
+  { icon: 'key', title: 'Notion 두 곳만 접속', text: 'api.notion.com에는 읽기 요청만, app.notion.com에서는 페이지를 열기만 해요.' },
+  { icon: 'cloudOff', title: '외부 서버·통계 없음', text: '다른 서버로 보내거나 사용 통계를 모으지 않아요.' },
+];
+
+function PrivacySection() {
+  return (
+    <section id="privacy" class="section" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">데이터와 개인정보</h2>
+      <ul class="privacy-cards">
+        {PRIVACY.map((item) => (
+          <li key={item.title} class="card">
+            <Icon name={item.icon} size={20} />
+            <b>{item.title}</b>
+            <span class="muted">{item.text}</span>
+          </li>
+        ))}
+      </ul>
+      <details class="card more">
+        <summary>자세히: 무엇을 저장하고 어디에 접속하나요</summary>
+        <ul>
+          <li>
+            모든 내용은 <b>이 브라우저 안에만</b> 저장돼요: Notion 토큰, 페이지마다 제목·주소·수정 시각·상위 페이지·소속 DB·읽기 상태, 페이지 사이의 연결(어느 페이지가 어느 페이지를 가리키는지), DB 이름, 언급 정리에서 뺀 제목, 색 그룹 조건, 그리고 <b>본문 글자</b>("연결 안 된 언급"을 찾는 데만 써요. 코드 블록·속성 값은 빼요). "저장된 데이터 지우기"를 누르면 모두 지워져요.
+          </li>
+          <li>
+            이 확장이 접속하는 곳은 Notion 두 곳뿐이에요. <code>api.notion.com</code>에는 읽기 요청만 보내요(페이지·본문 읽기와 검색). <code>app.notion.com</code>에서는 페이지를 열고, 지금 보는 페이지 주소로 그래프에서 그 페이지를 찾아요. Notion 페이지 안에서는 가운데 창을 띄우는 작은 스크립트만 돌고, 페이지 내용은 읽지 않아요. 다른 서버로 보내거나 사용 통계를 모으지 않아요.
+          </li>
+          <li>
+            토큰은 "토큰 지우기"로, 연결 지도(제목·연결·DB 이름 등)는 "저장된 데이터 지우기"로 따로 지울 수 있어요. "브라우저를 닫으면 토큰 지우기"를 켜면 토큰은 디스크에 남지 않아요. 확장을 삭제하면 저장된 내용이 모두 지워져요.
+          </li>
+        </ul>
+      </details>
+      <div class="card danger-zone" role="group" aria-labelledby="danger-title">
+        <h3 id="danger-title">위험 구역</h3>
+        <SettingRow title="토큰 지우기" desc="연결 지도는 남아요. 다시 만들려면 토큰을 다시 넣어야 해요.">
+          <button id="token-clear" type="button" class="danger" onClick={clearToken}>
+            토큰 지우기
+          </button>
+        </SettingRow>
+        <SettingRow title="저장된 데이터 지우기" desc="연결 지도(제목·연결·본문 글자 등)를 모두 지워요. 토큰은 남아요.">
+          <button id="index-clear" type="button" class="danger" onClick={() => void runIndex('clear')}>
+            저장된 데이터 지우기
+          </button>
+        </SettingRow>
+      </div>
+    </section>
+  );
+}
+
+/** 지금 화면 위쪽에 걸린 구역(목차 표시용) */
+/** 주소의 #구역 이름. 잘못 쓴 %표기(예: #%E0)는 고를 구역 없음으로 본다 */
+function sectionIdOf(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
+function useCurrentSection(loaded: boolean): SectionId {
+  const [current, setCurrent] = useState<SectionId>('start');
+  useEffect(() => {
+    const pick = (): void => {
+      // 화면 위에서 1/3 지점을 지난 마지막 구역. 맨 아래까지 내렸으면 마지막 구역
+      const line = window.innerHeight / 3;
+      let found: SectionId = SECTIONS[0].id;
+      for (const section of SECTIONS) {
+        const element = document.getElementById(section.id);
+        if (element && element.getBoundingClientRect().top <= line) found = section.id;
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) found = SECTIONS[SECTIONS.length - 1]?.id ?? found;
+      setCurrent(found);
+    };
+    if (!loaded) return;
+    // 구역은 저장값을 읽은 뒤에 생겨서 브라우저가 주소의 #구역으로 옮겨 주지 못한다. 직접 옮긴다
+    const target = location.hash ? document.getElementById(sectionIdOf(location.hash)) : null;
+    target?.scrollIntoView();
+    pick();
+    window.addEventListener('scroll', pick, { passive: true });
+    window.addEventListener('resize', pick);
+    // "자세히"를 펼치는 등 쪽 길이만 바뀌어도 다시 고른다
+    const resized = new ResizeObserver(pick);
+    resized.observe(document.body);
+    return () => {
+      resized.disconnect();
+      window.removeEventListener('scroll', pick);
+      window.removeEventListener('resize', pick);
+    };
+  }, [loaded]);
+  return current;
+}
+
+export function App() {
+  const loaded = useStore(optionsStore, (state) => state.loaded);
+  const current = useCurrentSection(loaded);
+  // 저장값을 다 읽기 전에는 머리만 보인다(잠깐 "토큰 없음"으로 보이거나 먼저 누른 조작이 옛 값으로 덮이지 않게)
+  if (!loaded) {
+    return (
+      <div class="options-shell" aria-busy="true">
+        <header class="top">
+          <img src="/icons/icon-32.png" alt="" width={24} height={24} />
+          <h1>Notidian 설정</h1>
+        </header>
+      </div>
+    );
+  }
+  return (
+    <div class="options-shell">
+      <header class="top">
+        <img src="/icons/icon-32.png" alt="" width={24} height={24} />
+        <h1>Notidian 설정</h1>
+      </header>
+      <StatusPanel />
+      <div class="layout">
+        <Toc current={current} />
+        <main>
+          <StartSection />
+          <IndexSection />
+          <UnreadableSection />
+          <PrivacySection />
+        </main>
+      </div>
+    </div>
+  );
+}
