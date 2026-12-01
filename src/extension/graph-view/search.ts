@@ -3,6 +3,8 @@ import { searchTitles } from '../../graph/searchTitles.ts';
 export interface SearchItem {
   id: string;
   title: string;
+  /** 점 종류(태그·DB 점은 명령 창에서 "페이지" 대신 그 종류로 적는다) */
+  kind?: string;
 }
 
 interface SearchElements {
@@ -74,7 +76,7 @@ function handleKey(
 }
 
 /** 제목 검색창(ARIA combobox). 방향키로 고르고 Enter로 이동한다 — 캔버스를 못 쓰는 키보드 사용자의 점 선택 수단이다. */
-export function setupSearch(el: SearchElements, onPick: (id: string) => void): { setItems(items: readonly SearchItem[]): void } {
+export function setupSearch(el: SearchElements, onPick: (id: string) => void): { setItems(items: readonly SearchItem[]): void; items(): readonly SearchItem[] } {
   const state: SearchState = { items: [], results: [], active: -1 };
   const pick = (item: SearchItem): void => {
     el.input.value = item.title;
@@ -96,5 +98,7 @@ export function setupSearch(el: SearchElements, onPick: (id: string) => void): {
     setItems(next) {
       state.items = next;
     },
+    /** 찾을 수 있는 페이지(명령 창도 같은 목록에서 찾는다) */
+    items: () => state.items,
   };
 }

@@ -17,11 +17,14 @@ import { UNNAMED_DATABASE } from '../background/databaseNames.ts';
 import { openIdbStore } from '../background/idbStore.ts';
 import { byId } from '../dom.ts';
 import { isViewMode } from '../messages.ts';
-import type { Message, ViewMode } from '../messages.ts';
+import type { ViewMode } from '../messages.ts';
 import { setupLinkLegend } from './linkLegend.ts';
 import { setupLegendCard } from './legendCard.ts';
 import { setupKeyNav } from './keyNav.ts';
 import { setupPeriodFilter } from './periodFilter.ts';
+import { setupHud } from './hud.ts';
+import { setupSelectionDrawer } from './selectionDrawer.ts';
+import { setupOverlays } from './overlays.tsx';
 import { renderEmptyState } from './emptyState.ts';
 import { setupSavedViews } from './savedViewsPanel.ts';
 import { renderLinks, renderMembers } from './linksPanel.ts';
@@ -102,8 +105,8 @@ function openById(id: string): void {
 }
 
 // 키보드 사용자가 검색으로 고른 페이지를 열 수 있게 선택 막대를 보여 주고 "Notion에서 열기"로 초점을 옮긴다(WCAG 2.1.1).
-// byKeys: 방향키·저장한 보기에서 고를 때는 초점을 두고 배율도 그대로. 그래프에 있는 페이지를 골랐으면 true
-function select(id: string | null, byKeys = false): boolean {
+// byKeys: 방향키·저장한 보기에서 고를 때는 초점을 두고 배율도 그대로. toDrawer: 서랍으로 초점을 옮길지. 그래프에 있는 페이지를 골랐으면 true
+function select(id: string | null, byKeys = false, toDrawer = !byKeys): boolean {
   // 사용자가 직접 고르거나 풀면, 나중에 색인된 지금 페이지가 그 선택을 덮어쓰지 않게 한다
   // 방향키·저장한 보기는 그래프에 있는 페이지만 고른다(없으면 지금 선택을 그대로 둔다)
   if (byKeys && id !== null && !rowsById.has(id)) return false;
@@ -119,15 +122,14 @@ function select(id: string | null, byKeys = false): boolean {
     autoFit = false;
     view?.focusNode(id, byKeys ? 'pan' : true);
   } else if (view) applyFocus(view);
-  // 태그 점은 "Notion에서 열기"가 없어 그 태그의 첫 페이지 버튼으로 옮긴다
-  if (picked && !byKeys) (byId('sel-open').hidden ? (byId('sel-members').querySelector<HTMLElement>('button') ?? byId('sel-clear')) : byId('sel-open')).focus();
+  if (picked && toDrawer) drawer.enter();
   return picked;
 }
 
 // 점 누르기(Enter도 같다): 태그·DB·읽을 수 없는 점은 패널로 이유·목록을 보여 주고, 페이지는 Notion에서 연다
 const activate = (node: GraphNode): unknown => (isGroupNode(node) || node.unreadable ? select(node.id) : openById(node.id));
 setupKeyNav(container, { graph: () => lastGraph, view: () => view, selected: () => selectedId, current: () => focusId, select: (id) => select(id, true), activate });
-setupSavedViews({ demo, notice, selected: () => selectedId, select: (id) => select(id, true) });
+setupSavedViews({ demo, notice, selected: () => selectedId, select: (id) => select(id, true), period: { value: () => period.value(), set: (value) => period.set(value) } });
 const localCenter = (): string | null => (localBox.checked && selectedId !== null && rowsById.has(selectedId) ? selectedId : null);
 
 // 연결 안 된 언급(S2-7)·언급 정리(S2-8): 예시 모드는 가짜 본문, 아니면 저장된 본문 글자
@@ -282,6 +284,8 @@ function ensureView(): GraphView | undefined {
       if (autoFit) view?.fit();
     },
     onLinkHover: (link, point) => (link ? linkTooltip.show(link, point) : linkTooltip.hide()),
+    insets: () => hud.insets(),
+    onFrame: () => overlays.frame(),
   });
   // 옆 패널처럼 그래프를 늦게 만들면 그 전에 정한 DB별 색과 찾아 둔 경로를 넘긴다
   colors.applyTo(view);
@@ -333,7 +337,7 @@ function rebuild(): void {
   renderLocalControls();
   renderSelection();
   refreshLegend();
-  period.shown(rows.length);
+  hud.refresh(rawPages);
   const target = ensureView();
   if (target) applyData(target);
 }
@@ -364,6 +368,7 @@ const markView = setupToolbar({
   showView,
 });
 const hiddenLinksOf = setupLinkLegend(rebuild);
+const hud = setupHud({ demo, notice, hiddenKinds: () => hidden, hiddenLinks: hiddenLinksOf, period });
 
 const status = createStatusLine();
 const reloader = createReloader({
@@ -379,17 +384,12 @@ const reloader = createReloader({
   },
 });
 
-byId<HTMLInputElement>('search').addEventListener('input', (event) => {
-  list.setQuery((event.target as HTMLInputElement).value);
-});
+searchInput.addEventListener('input', () => list.setQuery(searchInput.value));
 
 byId('sel-open').addEventListener('click', () => {
   if (selectedId !== null) openById(selectedId);
 });
-byId('sel-clear').addEventListener('click', () => {
-  select(null);
-  byId('search').focus();
-});
+const drawer = setupSelectionDrawer(() => select(null));
 hierarchyBox.addEventListener('change', rebuild);
 isolatedBox.addEventListener('change', rebuild);
 recentBox.addEventListener('change', () => view?.setShowRecent(recentBox.checked));
@@ -439,11 +439,8 @@ if (mode === 'side' && !demo) {
   });
 }
 
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && mode === 'center') {
-    void chrome.runtime.sendMessage({ type: 'close-overlay' } satisfies Message);
-  }
-});
+// ⌘K 명령 창·점 옆 도구줄과 문서 단축키(가운데 창의 Esc 닫기 포함)
+const overlays = setupOverlays({ mode, pages: () => search.items(), pick: (id) => select(id), selected: () => selectedId, view: () => view, insets: () => hud.insets() });
 
 async function init(): Promise<void> {
   if (demo) {
@@ -467,16 +464,14 @@ function showDemo(): void {
   rebuild();
 }
 
-function leaveDemo(): void {
+byId('demo-exit').addEventListener('click', () => {
   params.delete('demo');
   location.search = params.toString();
-}
-
-byId('demo-exit').addEventListener('click', leaveDemo);
+});
 // 다시 볼 페이지(F-38): 꺼낸 페이지는 고른 것처럼 가운데로 옮기고 패널을 연다
-// 키보드로 "다른 페이지"를 거듭 누를 수 있게 초점은 버튼에 두고, 꺼낸 페이지는 화면 읽기 프로그램에 알린다
+// 키보드로 "다른 페이지"를 거듭 누를 수 있게 초점은 버튼에 두고(서랍으로 옮기지 않음), 꺼낸 페이지는 화면 읽기 프로그램에 알린다
 setupResurface(() => rows, () => pagesById, (id) => {
-  select(id);
+  select(id, false, false);
   byId('resurface').focus();
   byId('live').textContent = `꺼낸 페이지: ${rowsById.get(id)?.title ?? ''}`;
 });

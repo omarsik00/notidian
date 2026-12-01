@@ -20,7 +20,7 @@ interface GroupNodeControlsDeps {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * 도구줄의 하위 페이지 선(F-12)·DB 점(F-52)·태그 점(F-48) 스위치와 "보기"의 "태그로 쓸 속성"(F-49)·"relation 속성 역할"(F-55, relationRolesPanel) 목록. 모두 이 브라우저에 기억한다(예시 모드는 기억하지 않는다).
+ * 필터 패널 "레이어"의 하위 페이지 선(F-12)·DB 점(F-52)·태그 점(F-48) 스위치(처음엔 켜짐, F-63)와 "보기"의 "태그로 쓸 속성"(F-49)·"relation 속성 역할"(F-55, relationRolesPanel) 목록. 모두 이 브라우저에 기억한다(예시 모드는 기억하지 않는다).
  * DB 상위 페이지·주소(F-53)는 지도를 다 만든 뒤 서비스 워커가 저장하면 따라가 다시 그린다(DB 이름과 한 번에 저장된다).
  * shortcut: 다른 Notidian 화면에서 바꾼 스위치·속성 선택은 다시 열 때 반영된다(색 그룹처럼 바로 따라가지 않는다)
  */
@@ -87,12 +87,12 @@ export function setupGroupNodeControls({ demo, notice, onChange }: GroupNodeCont
   if (!demo) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      // "저장된 데이터 지우기"로 지워졌으면 열린 화면도 기본값으로 돌아간다(옛 선택을 다시 저장하지 않게)
+      // "저장된 데이터 지우기"로 지워졌으면 열린 화면도 기본값(켜짐)으로 돌아간다(옛 선택을 다시 저장하지 않게)
       const cleared = [TAG_NODES_KEY, TAG_PROPS_KEY, DB_NODES_KEY, HIERARCHY_KEY].filter((key) => changes[key] && changes[key].newValue === undefined);
       if (cleared.length > 0) {
-        if (cleared.includes(TAG_NODES_KEY)) box.checked = false;
-        if (cleared.includes(DB_NODES_KEY)) dbBox.checked = false;
-        if (cleared.includes(HIERARCHY_KEY)) hierarchyBox.checked = false;
+        if (cleared.includes(TAG_NODES_KEY)) box.checked = true;
+        if (cleared.includes(DB_NODES_KEY)) dbBox.checked = true;
+        if (cleared.includes(HIERARCHY_KEY)) hierarchyBox.checked = true;
         if (cleared.includes(TAG_PROPS_KEY)) choice = {};
         render();
         onChange();
@@ -131,15 +131,16 @@ export function setupGroupNodeControls({ demo, notice, onChange }: GroupNodeCont
       await relationRoles.init();
       try {
         const saved = await chrome.storage.local.get([TAG_NODES_KEY, TAG_PROPS_KEY, DB_NODES_KEY, DATABASE_PARENTS_KEY, HIERARCHY_KEY]);
-        if (!touched.has(box)) box.checked = saved[TAG_NODES_KEY] === true;
-        if (!touched.has(dbBox)) dbBox.checked = saved[DB_NODES_KEY] === true;
-        if (!touched.has(hierarchyBox)) hierarchyBox.checked = saved[HIERARCHY_KEY] === true;
+        // 처음 쓰는 사람(저장값 없음)은 모두 켜진 채로 본다(F-63). 끈 적이 있으면 그 선택을 따른다
+        if (!touched.has(box)) box.checked = saved[TAG_NODES_KEY] !== false;
+        if (!touched.has(dbBox)) dbBox.checked = saved[DB_NODES_KEY] !== false;
+        if (!touched.has(hierarchyBox)) hierarchyBox.checked = saved[HIERARCHY_KEY] !== false;
         places = (saved[DATABASE_PARENTS_KEY] as Places | undefined) ?? {};
         const props = saved[TAG_PROPS_KEY];
         if (props && typeof props === 'object') choice = Object.fromEntries(Object.entries(props).filter(([, on]) => typeof on === 'boolean')) as Record<string, boolean>;
         render();
-        // 읽는 동안 색인 진행으로 기본값(꺼짐) 그래프를 이미 그렸을 수 있어, 기본값과 다르면 다시 만든다
-        if (box.checked || dbBox.checked || hierarchyBox.checked || Object.keys(choice).length > 0) onChange();
+        // 읽는 동안 색인 진행으로 기본값(켜짐) 그래프를 이미 그렸을 수 있어, 기본값과 다르면 다시 만든다
+        if (!box.checked || !dbBox.checked || !hierarchyBox.checked || Object.keys(choice).length > 0) onChange();
       } catch (error) {
         notice.textContent = `보기 설정을 읽지 못했어요: ${message(error)}`;
       }

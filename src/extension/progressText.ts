@@ -13,10 +13,10 @@ export function timeAgo(at: number, now: number): string {
 }
 
 /** "N분 전 갱신"이 낡지 않게 1분마다 다시 쓴다. 완성 시각이 보일 때만 바꾼다. */
-export function keepTimeFresh(element: HTMLElement, current: () => Progress): void {
+export function keepTimeFresh(show: (text: string) => void, current: () => Progress): void {
   setInterval(() => {
     const progress = current();
-    if (progress.phase === 'done' && progress.finishedAt !== undefined) element.textContent = describeProgress(progress);
+    if (progress.phase === 'done' && progress.finishedAt !== undefined) show(describeProgress(progress));
   }, 60_000);
 }
 

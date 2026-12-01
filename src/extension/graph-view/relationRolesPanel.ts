@@ -20,7 +20,7 @@ interface RelationRolesDeps {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * "보기" 메뉴의 "relation 속성 역할"(F-55): 저장된 연결에 나온 relation 속성마다 역할을 고른다.
+ * 필터 패널 "고급"의 "relation 속성 역할"(F-55): 저장된 연결에 나온 relation 속성마다 역할을 고른다.
  * 처음에는 이름으로 짐작하고(Parent item·Sub-item·Blocked by·Blocking 등), 바꾼 것만 이 브라우저에 기억한다(예시 모드는 기억하지 않는다).
  * 이름으로 짐작한 값과 같게 고르면 바꾼 값을 지운다(나중에 짐작 규칙이 좋아지면 따라가게)
  */

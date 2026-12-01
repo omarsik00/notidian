@@ -73,7 +73,7 @@ function valueInput(rule: GroupRule, choices: EditorChoices, spec: Omit<SelectSp
 // 바뀐 뒤 초점을 둘 칸의 이름표. ↑↓은 옮겨 간 그룹의 같은 버튼, 지우면 그 자리 그룹(없으면 "그룹 추가")
 let nextFocus: string | null = null;
 
-/** "보기" 메뉴 안 "색 그룹"(접는 칸)의 편집(F-35·F-36): 줄마다 색·조건·값·위로·아래로·지우기, 아래에 "그룹 추가". */
+/** 필터 패널 "색" 구역의 "색 그룹"(접는 칸)의 편집(F-35·F-36): 줄마다 색·조건·값·위로·아래로·지우기, 아래에 "그룹 추가". */
 export function renderGroupEditor(groups: readonly ColorGroup[], choices: EditorChoices, onChange: (groups: ColorGroup[]) => void): void {
   const list = byId('group-editor');
   const add = byId<HTMLButtonElement>('group-add');

@@ -18,6 +18,7 @@ export function createStatusLine(): { setProgress(progress: Progress): void; set
   const button = byId<HTMLButtonElement>('reindex');
   const hint = byId('reindex-hint');
   const status = byId('status');
+  const row = byId('status-row');
   const announce = createAnnouncer(byId('progress-live'));
   let progress: Progress = IDLE_PROGRESS;
   let hasToken = false;
@@ -26,18 +27,25 @@ export function createStatusLine(): { setProgress(progress: Progress): void; set
   function renderButton(): void {
     button.textContent = REINDEX_LABEL[progress.phase];
     button.disabled = progress.phase === 'running' || !hasToken;
+    // 좁은 화면은 만드는 중에만 진행 글을, 그 밖에는 단추만 보인다(graph.css)
+    row.dataset.phase = progress.phase;
     hint.hidden = hasToken;
   }
 
   button.addEventListener('click', () => {
     void chrome.runtime.sendMessage({ type: 'index', command: 'start' } satisfies Message);
   });
-  keepTimeFresh(status, () => progress);
+  // 좁은 화면에서는 줄임표로 잘리거나 단추만 보이므로 전체 문구를 상태 칸의 말풍선으로도 둔다
+  const show = (text: string): void => {
+    status.textContent = text;
+    row.title = text;
+  };
+  keepTimeFresh(show, () => progress);
 
   return {
     setProgress(next) {
       progress = next;
-      status.textContent = describeProgress(next);
+      show(describeProgress(next));
       announce(next);
       renderButton();
     },

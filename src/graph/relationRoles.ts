@@ -45,7 +45,7 @@ export interface RelationProperty {
   overridden: boolean;
 }
 
-/** 저장된 연결에 나온 relation 속성(역할이 있는 것 먼저, 다음은 연결 많은 순, 같으면 가나다순). "보기" 메뉴의 역할 고르기 목록 */
+/** 저장된 연결에 나온 relation 속성(역할이 있는 것 먼저, 다음은 연결 많은 순, 같으면 가나다순). 필터 패널 "고급"의 역할 고르기 목록 */
 export function relationProperties(links: readonly RawLink[], overrides: Readonly<Record<string, RelationRole>>): RelationProperty[] {
   const counts = new Map<string, number>();
   for (const link of links) {

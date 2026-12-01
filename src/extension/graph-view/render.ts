@@ -1,4 +1,6 @@
 import ForceGraph from 'force-graph';
+import { centerShift, fitTransform, NO_INSETS, pointInsets } from './fitMath.ts';
+import type { Insets } from './fitMath.ts';
 import { neighborMap } from '../../graph/neighbors.ts';
 import { isStructural } from '../../graph/structural.ts';
 import { isRecent } from '../../graph/pageLook.ts';
@@ -33,6 +35,8 @@ export interface GraphView {
   setShowRecent(on: boolean): void;
   /** 그 점의 지금 그래프 좌표(키보드로 다니기, B2). 그래프에 없거나 아직 자리를 잡지 않았으면 undefined */
   positionOf(id: string): { x: number; y: number } | undefined;
+  /** 그 점의 그래프 칸 안 화면 좌표와 화면에서의 반지름(점 옆 도구줄, F-61). 그래프에 없거나 자리를 잡지 않았으면 undefined */
+  screenOf(id: string): { x: number; y: number; radius: number } | undefined;
 }
 
 const WARMUP_TICKS = 80;
@@ -173,14 +177,13 @@ function placeNearNeighbors(fresh: readonly ViewNode[], state: ViewState): void 
 
 // 모든 점이 들어오게 맞춘다. 점이 몇 개뿐이면(주변만 보기 등) 지나치게 확대돼 점이 화면을 채우므로 배율에 상한을 둔다.
 // 점 범위는 중심 좌표 기준이라 가장 큰 점의 반지름과 강조 테두리만큼 여유를 더한다(이름표는 화면 여백이 맡는다)
-function fitView(graph: ViewGraph, state: ViewState): void {
+// 지도 위에 떠 있는 조작이 가리는 가장자리를 피해 맞춘다(F-58)
+function fitView(graph: ViewGraph, state: ViewState, insets: Insets): void {
   const box = graph.getGraphBbox() as { x: [number, number]; y: [number, number] } | null;
   if (!box) return;
   const margin = Math.max(0, ...[...state.nodes.values()].map(radiusOf)) + FOCUS_RING;
-  const width = box.x[1] - box.x[0] + 2 * margin;
-  const height = box.y[1] - box.y[0] + 2 * margin;
-  const scale = Math.min(FIT_MAX_ZOOM, (graph.width() - 2 * FIT_PADDING) / width, (graph.height() - 2 * FIT_PADDING) / height);
-  graph.centerAt((box.x[0] + box.x[1]) / 2, (box.y[0] + box.y[1]) / 2, motion(FIT_MS)).zoom(Math.max(MIN_ZOOM, scale), motion(FIT_MS));
+  const { x, y, zoom } = fitTransform({ box, margin, width: graph.width(), height: graph.height(), insets, padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
+  graph.centerAt(x, y, motion(FIT_MS)).zoom(Math.max(MIN_ZOOM, zoom), motion(FIT_MS));
 }
 
 // 기준 시각은 그래프를 그릴(데이터를 넣을) 때다
@@ -196,7 +199,7 @@ function hubsOf(nodes: readonly GraphNode[]): Set<string> {
   return new Set([...hubs, ...nodes.filter((node) => node.kind === 'database')].map((node) => node.id));
 }
 
-function createController(graph: ViewGraph, state: ViewState, redraw: () => void): GraphView {
+function createController(graph: ViewGraph, state: ViewState, redraw: () => void, insets: () => Insets): GraphView {
   let loaded = false;
   const known = new Map<string, ViewNode>();
   // 화면 이동(가운데 맞추기·전체 맞추기·확대) 요청마다 번호를 올려, 더 최근 요청이 있으면 이전 재시도는 그만둔다
@@ -217,7 +220,11 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
   function centerOn(id: string, keepZoom: boolean): void {
     const node = state.nodes.get(id);
     whenPlaced(() => node?.x !== undefined && node.y !== undefined, () => {
-      graph.centerAt(node?.x, node?.y, motion(500));
+      // 서랍·시트·칩 줄에 가리지 않게 남은 칸의 가운데로 옮긴다
+      const zoom = keepZoom ? graph.zoom() : FOCUS_ZOOM;
+      // 가려진 뒤 남는 칸이 너무 좁은 방향은(좁은 창에 패널·서랍이 함께 열림) 그 방향만 화면 가운데로
+      const shift = centerShift(pointInsets(insets(), graph.width(), graph.height()), zoom);
+      graph.centerAt((node?.x ?? 0) - shift.x, (node?.y ?? 0) - shift.y, motion(500));
       if (!keepZoom) graph.zoom(FOCUS_ZOOM, motion(500));
     });
   }
@@ -226,7 +233,7 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
     fit() {
       // 목록 보기로 숨겨진 동안(크기 0)에 맞추면 배율이 최소로 떨어지므로, 크기가 생길 때까지 기다린다
       const placed = (): boolean => graph.width() > 0 && [...state.nodes.values()].some((node) => node.x !== undefined);
-      whenPlaced(placed, () => fitView(graph, state));
+      whenPlaced(placed, () => fitView(graph, state, insets()));
     },
     zoomBy(factor) {
       viewTicket += 1;
@@ -294,6 +301,12 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
       const node = state.nodes.get(id);
       return node?.x === undefined || node.y === undefined ? undefined : { x: node.x, y: node.y };
     },
+    screenOf(id) {
+      const node = state.nodes.get(id);
+      if (node?.x === undefined || node.y === undefined) return undefined;
+      const point = graph.graph2ScreenCoords(node.x, node.y);
+      return { x: point.x, y: point.y, radius: radiusOf(node) * graph.zoom() };
+    },
     resize(width, height) {
       graph.width(width).height(height);
       // 화면 모양에 맞춰 당기는 힘을 나눈다. 다음에 배치가 움직일 때부터 반영된다. 숨겨진 동안(크기 0)은 그대로 둔다
@@ -310,6 +323,10 @@ export function createGraphView(
     onSettled?: () => void;
     /** 선에 마우스를 올렸을 때 그 선(끝은 점 ID)과 그래프 영역 안의 위치. 벗어나면 null */
     onLinkHover?: (link: GraphLink | null, point: { x: number; y: number }) => void;
+    /** 전체 맞춤 때 피할 가장자리(위 칩 줄·아래 독 등) */
+    insets?: () => Insets;
+    /** 한 장면을 그린 뒤(이동·확대·배치가 바뀔 때마다). 점 옆 도구줄이 점을 따라가게 한다 */
+    onFrame?: () => void;
   },
 ): GraphView {
   const state: ViewState = { palette, hoverId: null, focusId: null, hubIds: new Set(), neighbors: new Map(), nodes: new Map(), groupColors: null, thinLinks: false, pull: { x: GRAVITY, y: GRAVITY }, pathNodes: new Set(), pathLinks: new Set(), links: [], hoverLink: null, nodeColors: null, recentIds: new Set(), showRecent: true };
@@ -339,10 +356,11 @@ export function createGraphView(
     hover.recheck();
     const [topLeft, bottomRight] = [graph.screen2GraphCoords(0, 0), graph.screen2GraphCoords(graph.width(), graph.height())];
     drawLabels(state, ctx, { scale, left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y });
+    handlers.onFrame?.();
   });
   // 배치 계산의 대부분이 점끼리 밀어내는 힘이라(프로파일 2,000점 기준 약 65%), 먼 점끼리는 계산하지 않는다
   graph.d3Force('charge')?.distanceMax?.(CHARGE_REACH);
   if (handlers.onSettled) graph.onEngineStop(handlers.onSettled);
   const redraw = createRedrawScheduler(graph);
-  return createController(graph, state, redraw);
+  return createController(graph, state, redraw, handlers.insets ?? (() => NO_INSETS));
 }

@@ -4,7 +4,7 @@ import { byId } from '../dom.ts';
 const KINDS: readonly LinkKind[] = ['mention', 'link', 'linkToPage', 'relation', 'subItem', 'dependency', 'synced'];
 
 /**
- * "보기" 메뉴의 선 종류 버튼(F-44)을 잇는다. 누르면 그 종류를 숨기거나 보이고 다시 그린다.
+ * 필터 패널 "선" 구역의 선 종류 버튼(F-44)을 잇는다. 누르면 그 종류를 숨기거나 보이고 다시 그린다.
  * 점 종류 버튼처럼 선택은 기억하지 않는다. 돌려주는 함수는 지금 숨긴 종류다
  */
 export function setupLinkLegend(rebuild: () => void): () => ReadonlySet<LinkKind> {

@@ -17,188 +17,23 @@
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" /></symbol>
       <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3 1 4 2.5l3 5c1 1.5 2 2.5 4 2.5H21M3 17h3.5c1.4 0 2.3-.5 3-1.3M14.5 8.3c.7-.8 1.6-1.3 3-1.3H21M18 4l3 3-3 3M18 14l3 3-3 3" /></symbol>
       <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M14.5 4.5v15" /></symbol>
+      <symbol id="i-center" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><rect x="7.5" y="8" width="9" height="8" rx="1" /></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M8 9.5V8h1.5M16 9.5V8h-1.5M8 14.5V16h1.5M16 14.5V16h-1.5" /></symbol>
+      <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2" /><circle cx="18" cy="6" r="2.2" /><circle cx="12" cy="17" r="2.2" /><path d="M8 7.6 16 6.4M7.2 8.9l3.6 6.2M16.8 7.9l-3.6 7.2" /></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></symbol>
+      <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" /><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.4 6.8" /></symbol>
     </svg>
-    <header>
-      <div class="row">
-        <div class="segmented" role="group" aria-label="보기 방식">
-          <button id="mode-side" type="button" aria-pressed="false">옆 패널</button>
-          <button id="mode-center" type="button" aria-pressed="false">가운데 창</button>
-          <button id="mode-full" type="button" aria-pressed="false">전체 화면</button>
-        </div>
-        <button id="open-settings" type="button" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg>설정</button>
-      </div>
-      <div class="row">
-        <div class="combo grow">
-          <label><span class="search-label">제목 검색</span>
-            <span class="search-box">
-              <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
-              <input id="search" type="text" placeholder="제목 검색" role="combobox" aria-expanded="false" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" />
-            </span>
-          </label>
-          <ul id="search-list" class="search-list" role="listbox" aria-label="검색 결과" hidden></ul>
-        </div>
-        <div class="segmented" role="radiogroup" aria-label="무엇을 볼지">
-          <button id="view-graph" type="button">그래프</button>
-          <button id="view-list" type="button">목록</button>
-          <button id="view-cleanup" type="button"><span class="narrow-hidden">언급 </span>정리</button>
-        </div>
-      </div>
-      <div class="row legend">
-        <span role="group" aria-label="점 종류. 눌러서 보이거나 숨겨요">
-          <button id="legend-page" class="kind" type="button" aria-pressed="true"><span class="swatch page" aria-hidden="true"></span>페이지</button>
-          <button id="legend-db" class="kind" type="button" aria-pressed="true"><span class="swatch db" aria-hidden="true"></span>DB 항목</button>
-          <button id="legend-unreadable" class="kind" type="button" aria-pressed="true"><span class="swatch unreadable" aria-hidden="true"></span>읽을 수 없는 페이지</button>
-        </span>
-        <!-- 자주 켜고 끄는 보기 스위치는 메뉴에 숨기지 않고 도구줄에 둔다(태그로 쓸 속성 고르기는 "보기" 메뉴) -->
-        <span class="show-more" role="group" aria-label="더 보기">
-          <label class="chip"><input id="hierarchy" type="checkbox" />하위<span class="narrow-hidden"> 페이지</span> 선</label>
-          <label class="chip"><input id="db-nodes" type="checkbox" /><span class="swatch database" aria-hidden="true"></span>DB 점</label>
-          <label class="chip"><input id="tag-nodes" type="checkbox" /><span class="swatch tag" aria-hidden="true"></span>태그 점</label>
-        </span>
-        <details class="options">
-          <summary class="button">보기<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
-          <div class="options-panel">
-            <!-- 보기 저장(C3): 지금 보기 옵션·색 그룹·주변만 보기를 이름으로 저장하고 눌러서 되살린다 -->
-            <div class="saved-views" role="group" aria-labelledby="saved-views-title">
-              <span class="panel-title" id="saved-views-title">저장한 보기</span>
-              <ul id="saved-view-list"></ul>
-              <form id="saved-view-form" class="saved-view-form">
-                <input id="saved-view-name" type="text" placeholder="이름(예: 이번 주 회의)" aria-label="저장할 보기 이름" autocomplete="off" />
-                <button type="submit">지금 보기 저장</button>
-              </form>
-            </div>
-            <span class="panel-title">보기</span>
-            <!-- 기간 필터(C2): 고르면 도구줄 아래 안내 줄이 생기고 거기서 "전체 보기"로 되돌린다 -->
-            <label class="period">고친 때
-              <select id="edited-days">
-                <option value="">전체</option>
-                <option value="7">최근 7일</option>
-                <option value="30">최근 30일</option>
-                <option value="90">최근 90일</option>
-                <option value="365">최근 1년</option>
-              </select>
-            </label>
-            <label><input id="isolated" type="checkbox" />연결 없는 페이지 숨기기</label>
-            <label><input id="db-colors" type="checkbox" />DB별로 색 나누기</label>
-            <label><input id="tag-colors" type="checkbox" />태그별로 색 나누기(Notion 태그 색)</label>
-            <label><input id="recent" type="checkbox" checked /><span class="swatch recent" aria-hidden="true"></span>최근 7일 안에 고친 페이지 표시</label>
-            <div class="tag-nodes" role="group" aria-labelledby="tag-props-title">
-              <span class="panel-title" id="tag-props-title">태그로 쓸 속성</span>
-              <span class="hint" id="tag-props-hint">도구줄의 "태그 점"과 색 그룹의 태그 조건이 함께 써요. 다중 선택 속성은 기본으로 켜져 있어요</span>
-              <ul id="tag-prop-list" aria-describedby="tag-props-hint"></ul>
-            </div>
-            <div class="tag-nodes" role="group" aria-labelledby="relation-roles-title">
-              <span class="panel-title" id="relation-roles-title">relation 속성 역할</span>
-              <span class="hint" id="relation-roles-hint">DB 하위 항목·종속성 속성을 하위 항목 선(상위 → 하위)·종속성 선(막는 일 → 막히는 일)으로 그려요. 이름으로 짐작하고, 틀리면 여기서 고쳐요</span>
-              <ul id="relation-role-list" aria-describedby="relation-roles-hint"></ul>
-            </div>
-            <div class="link-kinds" role="group" aria-labelledby="link-kinds-title" aria-describedby="link-kinds-hint">
-              <span class="panel-title" id="link-kinds-title">선 종류</span>
-              <span class="hint" id="link-kinds-hint">눌러서 보이거나 숨겨요. 선은 종류마다 이 모양으로 그려요</span>
-              <button id="link-mention" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><text x="0" y="8.5">@@@</text></svg>@언급</button>
-              <button id="link-link" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>링크</button>
-              <button id="link-linkToPage" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>페이지로 연결</button>
-              <button id="link-relation" class="kind" type="button" aria-pressed="true"><svg class="line-swatch double" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg>relation</button>
-              <button id="link-subItem" class="kind" type="button" aria-pressed="true"><svg class="line-swatch subitem" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>하위 항목</button>
-              <button id="link-dependency" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dependency" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg>종속성</button>
-              <button id="link-synced" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dotted" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>동기화 블록</button>
-            </div>
-            <label class="resurface-mode">"다른 페이지"로 꺼낼 것
-              <select id="resurface-mode">
-                <option value="forgotten">잊힌 페이지(오래 안 고친 것)</option>
-                <option value="random">무작위</option>
-                <option value="lonely">외톨이(연결 1개 이하)</option>
-              </select>
-            </label>
-            <!-- 색 그룹은 펼쳐 쓰는 편집 칸이라 접어 둔다(메뉴가 360px 화면보다 길어지지 않게) -->
-            <details class="groups">
-              <summary class="panel-title">색 그룹<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
-              <span class="hint">조건에 맞는 페이지를 그 색으로 칠해요. 여러 그룹에 걸리면 위의 그룹 색이에요</span>
-              <ol id="group-editor"></ol>
-              <button id="group-add" type="button">+ 그룹 추가</button>
-            </details>
-          </div>
-        </details>
-        <!-- 내보내기(P2-8): 보기 메뉴와 나눠 둔다. 좁은 화면에서는 아이콘만 보인다 -->
-        <details class="options export-menu">
-          <summary class="button" title="내보내기"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg><span class="narrow-hidden">내보내기</span><svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
-          <div class="options-panel">
-            <div class="export" role="group" aria-labelledby="export-title" aria-describedby="export-hint">
-              <span class="panel-title" id="export-title">내보내기</span>
-              <span class="hint" id="export-hint">그림은 화면 그대로, 목록(CSV)은 범례·보기 옵션만 반영한 전체예요(주변만 보기·검색은 빼요)</span>
-              <button id="export-png" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>그래프 그림(PNG)</button>
-              <button id="export-pages" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>페이지 목록(CSV)</button>
-              <button id="export-links" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>연결 목록(CSV)</button>
-            </div>
-          </div>
-        </details>
-        <span class="local" role="group" aria-label="주변만 보기">
-          <label><input id="local" type="checkbox" aria-describedby="local-hint" /><span class="narrow-hidden">선택한 페이지 </span>주변만</label>
-          <select id="local-depth" aria-label="몇 단계까지 볼지">
-            <option value="1">1단계</option>
-            <option value="2" selected>2단계</option>
-            <option value="3">3단계</option>
-          </select>
-          <span id="local-hint" class="hint" hidden>먼저 페이지를 골라 주세요</span>
-        </span>
-        <!-- 다시 볼 페이지(F-38): 종류는 "보기" 메뉴에서 고르고, 좁은 화면에서는 아이콘만 보인다 -->
-        <button id="resurface" type="button" title="다른 페이지 꺼내기"><svg class="icon" aria-hidden="true"><use href="#i-shuffle" /></svg><span class="narrow-hidden">다른 페이지</span></button>
-      </div>
-      <p id="demo-banner" class="row demo" hidden>예시 데이터로 보는 중이에요. 실제 노션과는 상관없는 가짜 페이지예요. <button id="demo-exit" type="button">내 연결 지도로 돌아가기</button></p>
-      <div id="db-legend" class="row legend-db" role="group" aria-label="DB별 색" hidden></div>
-      <div id="tag-legend" class="row legend-db" role="group" aria-label="태그별 색: 그 색으로 칠한 페이지 수(페이지마다 첫 태그 기준)" title="숫자는 그 태그 색으로 칠한 페이지 수예요(페이지마다 첫 태그 하나로 칠해요)" hidden></div>
-      <div id="group-legend" class="row legend-db" role="group" aria-label="색 그룹" hidden></div>
-      <p id="period-banner" class="row legend-db period-banner" hidden><span id="period-text"></span><button id="period-clear" type="button">전체 보기</button></p>
-      <div id="status-row" class="row">
-        <span id="status"></span>
-        <button id="reindex" type="button" aria-describedby="reindex-hint">연결 지도 만들기</button>
-        <span id="reindex-hint" hidden>먼저 설정에서 토큰을 저장해 주세요.</span>
-      </div>
-      <div id="notice" role="status" aria-live="polite"></div>
-    </header>
-    <!-- 작업 영역: 그래프(또는 목록·언급 정리)와 선택한 페이지. 넓은 화면은 옆으로, 좁은 화면은 아래로 놓는다 -->
-    <div class="workspace">
+    <!-- 지도 꽉 채움(F-58, docs/20): 그래프·목록·언급 정리가 화면 전체를 쓰고, 조작은 모두 그 위에 떠 있다 -->
+    <div class="map-shell">
     <main>
       <div id="graph-area">
-        <!-- 키보드로 다니기(B2): 초점을 두고 방향키로 이웃 페이지, Enter로 열기, Esc로 선택 풀기 -->
+        <!-- 키보드로 다니기(B2): 초점을 두고 방향키로 이웃 페이지, Enter로 열고, Esc로 선택 풀기 -->
         <div id="graph" tabindex="0" role="application" aria-roledescription="연결 그래프" aria-label="페이지 연결 그래프. 방향키로 이어진 페이지로 옮겨 가고, Enter로 열고, Esc로 선택을 풀어요."></div>
-        <div class="zoom" role="group" aria-label="화면 조절">
-          <button id="zoom-in" type="button" aria-label="확대" title="확대"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></button>
-          <button id="zoom-out" type="button" aria-label="축소" title="축소"><svg class="icon" aria-hidden="true"><use href="#i-minus" /></svg></button>
-          <button id="zoom-fit" type="button" aria-label="전체 보기" title="전체 보기"><svg class="icon" aria-hidden="true"><use href="#i-fit" /></svg></button>
-        </div>
-        <!-- 범례(B1): 점·선 모양의 뜻을 한곳에. 켜고 끄기는 도구줄과 "보기" 메뉴에서 하고, 여기서는 꺼진 것을 흐리게 알려 준다 -->
-        <details id="graph-legend" class="legend-card">
-          <summary class="button">범례<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
-          <div class="legend-card-body">
-            <section>
-            <h2 class="panel-title">점</h2>
-            <ul>
-              <li data-from="legend-page"><span class="mark" aria-hidden="true"><span class="swatch page"></span></span>페이지<span class="state"></span></li>
-              <li data-from="legend-db"><span class="mark" aria-hidden="true"><span class="swatch db"></span></span>DB 항목<span class="state"></span></li>
-              <li data-from="legend-unreadable"><span class="mark" aria-hidden="true"><span class="swatch unreadable"></span></span>읽을 수 없는 페이지(누르면 이유)<span class="state"></span></li>
-              <li data-from="db-nodes"><span class="mark" aria-hidden="true"><span class="swatch database"></span></span>DB 점(누르면 항목 목록)<span class="state"></span></li>
-              <li data-from="tag-nodes"><span class="mark" aria-hidden="true"><span class="swatch tag"></span></span>태그 점(누르면 페이지 목록)<span class="state"></span></li>
-              <li data-from="recent"><span class="mark" aria-hidden="true"><span class="swatch recent"></span></span>점 위 작은 점: 최근 7일 안에 고침<span class="state"></span></li>
-            </ul>
-            </section>
-            <section>
-            <h2 class="panel-title">선</h2>
-            <ul>
-              <li data-from="link-mention"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><text x="0" y="8.5">@@@</text></svg></span>@언급<span class="state"></span></li>
-              <li data-from="link-link"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>본문 링크<span class="state"></span></li>
-              <li data-from="link-linkToPage"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>페이지로 연결<span class="state"></span></li>
-              <li data-from="link-relation"><span class="mark" aria-hidden="true"><svg class="line-swatch double" viewBox="0 0 24 10"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg></span>relation 속성<span class="state"></span></li>
-              <li data-from="link-subItem"><span class="mark" aria-hidden="true"><svg class="line-swatch subitem" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>DB 하위 항목(상위 → 하위)<span class="state"></span></li>
-              <li data-from="link-dependency"><span class="mark" aria-hidden="true"><svg class="line-swatch dependency" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg></span>종속성(막는 일 → 막히는 일)<span class="state"></span></li>
-              <li data-from="link-synced"><span class="mark" aria-hidden="true"><svg class="line-swatch dotted" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>동기화 블록<span class="state"></span></li>
-              <li data-from="hierarchy"><span class="mark" aria-hidden="true"><svg class="line-swatch dashed" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>하위 페이지 선<span class="state"></span></li>
-              <li><span class="mark" aria-hidden="true"><svg class="line-swatch thin" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>가는 선: DB 점·태그 점에 속함</li>
-            </ul>
-            </section>
-            <p class="hint">점에 마우스를 올리면 이어진 선이 진해지고 화살표가 가리키는 쪽을 보여 줘요. 켜고 끄기는 위 도구줄과 "보기" 메뉴에서 해요.</p>
-          </div>
-        </details>
+        <!-- 점 옆 작은 도구줄(F-61, Preact): 고른 점을 따라다닌다 -->
+        <div id="node-toolbar-root"></div>
         <div id="empty" hidden>
           <p id="empty-text">아직 그릴 연결이 없어요. 설정에서 토큰을 넣고 "연결 지도 만들기"를 눌러 주세요.</p>
           <div class="row">
@@ -225,40 +60,276 @@
         <ul id="cleanup-list"></ul>
       </section>
     </main>
-    <!-- 선택한 페이지: 좁은 화면(옆 패널)은 그래프 아래 서랍, 넓은 화면은 오른쪽 상세 패널. 고른 뒤 할 일(열기·받은/보낸 연결·연결 안 된 언급)이 바로 보이게 한다 -->
-    <section id="selection" class="drawer" aria-label="선택한 페이지" hidden>
-      <div class="row">
-        <span class="sel-name"><span class="sr-only">선택한 페이지: </span><strong id="sel-title"></strong></span>
-        <button id="sel-open" type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-open" /></svg>Notion에서 열기</button>
-        <button id="sel-clear" type="button" class="quiet">선택 해제</button>
-      </div>
-      <p id="sel-meta" class="hint"></p>
-      <!-- 읽을 수 없는 페이지를 골랐을 때 이유와 해결 방법(A4) -->
-      <p id="sel-unreadable" class="callout" hidden></p>
-      <div class="links">
-        <section id="members" aria-labelledby="members-title" hidden><h2 id="members-title"></h2><p class="hint">누르면 그 페이지로 옮겨 가요</p><ul id="sel-members"></ul></section>
-        <section id="sel-in-box" aria-labelledby="in-title"><h2 id="in-title">받은 연결</h2><p class="hint">이 페이지를 가리키는 페이지</p><ul id="sel-in"></ul></section>
-        <section id="sel-out-box" aria-labelledby="out-title"><h2 id="out-title">보낸 연결</h2><p class="hint">이 페이지가 가리키는 페이지</p><ul id="sel-out"></ul></section>
-        <section id="mentions" aria-labelledby="mention-title"><h2 id="mention-title">연결 안 된 언급</h2><p class="hint">제목이 연결 없이 글자로만 적힌 페이지(누르면 Notion에서 열기)</p><p id="mentions-note"></p><ul id="sel-mentions"></ul></section>
-        <section id="path" aria-labelledby="path-title">
-          <h2 id="path-title">다른 페이지까지 경로</h2>
-          <p class="hint">페이지를 고르면 가장 짧은 길과 단계마다 왜 이어졌는지 보여 줘요</p>
-          <div class="combo">
-            <label><span class="sr-only">경로를 찾을 페이지</span>
-              <span class="search-box">
-                <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
-                <input id="path-search" type="text" placeholder="페이지 제목" role="combobox" aria-expanded="false" aria-controls="path-list" aria-autocomplete="list" autocomplete="off" />
-              </span>
-            </label>
-            <ul id="path-list" class="search-list" role="listbox" aria-label="경로를 찾을 페이지 후보" hidden></ul>
+
+    <!-- 떠 있는 조작: 위(칩 줄·보기 탭) · 가운데(왼쪽 필터 패널·오른쪽 선택 서랍) · 아래(범례·검색·확대·⚙) -->
+    <div class="overlay">
+    <header class="hud">
+      <div class="hud-row">
+        <div class="chip-row" role="group" aria-label="점 종류와 기간. 점 종류는 눌러서 보이거나 숨겨요">
+          <button id="legend-page" class="chip kind" type="button" aria-pressed="true"><span class="swatch page" aria-hidden="true"></span><span class="chip-label">페이지</span><span class="count"></span></button>
+          <button id="legend-db" class="chip kind" type="button" aria-pressed="true"><span class="swatch db" aria-hidden="true"></span><span class="chip-label">DB 항목</span><span class="count"></span></button>
+          <button id="legend-unreadable" class="chip kind" type="button" aria-pressed="true"><span class="swatch unreadable" aria-hidden="true"></span><span class="chip-label">읽을 수 없음</span><span class="count"></span></button>
+          <!-- 기간 필터(C2): 그 기간 안에 고친 페이지만. 켜면 옆의 "필터 n"에 함께 센다 -->
+          <div id="edited-days" class="segmented period" role="radiogroup" aria-label="고친 때">
+            <button type="button" role="radio" data-value="" aria-checked="true">전체</button>
+            <button type="button" role="radio" data-value="7" aria-checked="false" aria-label="최근 7일">7일</button>
+            <button type="button" role="radio" data-value="30" aria-checked="false" aria-label="최근 30일">30일</button>
+            <button type="button" role="radio" data-value="90" aria-checked="false" aria-label="최근 90일">90일</button>
+            <button type="button" role="radio" data-value="365" aria-checked="false" aria-label="최근 1년">1년</button>
           </div>
-          <p id="path-note"></p>
-          <ol id="path-result"></ol>
-          <button id="path-clear" type="button" class="quiet" hidden>경로 지우기</button>
-        </section>
+          <!-- 켜진 필터(G7): 무언가를 숨기고 있을 때만 보이고, 누르면 모두 끈다 -->
+          <button id="filters-clear" class="chip filter-chip" type="button" hidden><span class="chip-label">필터</span><span id="filters-count" class="count"></span><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+        </div>
+        <div class="hud-end">
+          <div class="segmented view-switch" role="radiogroup" aria-label="무엇을 볼지">
+            <button id="view-graph" type="button" title="그래프"><svg class="icon" aria-hidden="true"><use href="#i-graph" /></svg><span class="seg-label">그래프</span></button>
+            <button id="view-list" type="button" title="목록"><svg class="icon" aria-hidden="true"><use href="#i-list" /></svg><span class="seg-label">목록</span></button>
+            <button id="view-cleanup" type="button" title="언급 정리"><svg class="icon" aria-hidden="true"><use href="#i-at" /></svg><span class="seg-label">정리</span></button>
+          </div>
+          <div class="mode-switch" role="group" aria-label="보기 방식">
+            <button id="mode-side" class="icon-button" type="button" aria-pressed="false" aria-label="옆 패널" title="옆 패널"><svg class="icon" aria-hidden="true"><use href="#i-side" /></svg></button>
+            <button id="mode-center" class="icon-button" type="button" aria-pressed="false" aria-label="가운데 창" title="가운데 창"><svg class="icon" aria-hidden="true"><use href="#i-center" /></svg></button>
+            <button id="mode-full" class="icon-button" type="button" aria-pressed="false" aria-label="전체 화면" title="전체 화면"><svg class="icon" aria-hidden="true"><use href="#i-full" /></svg></button>
+          </div>
+        </div>
       </div>
-    </section>
+      <!-- 보기 저장(C3): 저장한 보기를 글자 탭으로, 끝에 "지금 보기 저장". 오른쪽 끝은 연결 지도 상태 -->
+      <div class="hud-row views-row">
+        <div class="views" role="group" aria-labelledby="saved-views-title">
+          <span class="views-title" id="saved-views-title">보기</span>
+          <ul id="saved-view-list" class="view-tabs"></ul>
+          <form id="saved-view-form" class="saved-view-form">
+            <input id="saved-view-name" type="text" placeholder="+ 지금 보기 저장" aria-label="저장할 보기 이름" autocomplete="off" />
+            <button type="submit" class="quiet">저장</button>
+          </form>
+        </div>
+        <div id="status-row" class="hud-status">
+          <span id="status"></span>
+          <button id="reindex" type="button" class="quiet" aria-describedby="reindex-hint">연결 지도 만들기</button>
+          <span id="reindex-hint" hidden>먼저 설정에서 토큰을 저장해 주세요.</span>
+        </div>
+      </div>
+      <p id="demo-banner" class="hud-note demo" hidden>예시 데이터로 보는 중이에요. 실제 노션과는 상관없는 가짜 페이지예요. <button id="demo-exit" type="button">내 연결 지도로 돌아가기</button></p>
+      <div id="db-legend" class="hud-note color-legend" role="group" aria-label="DB별 색" hidden></div>
+      <div id="tag-legend" class="hud-note color-legend" role="group" aria-label="태그별 색: 그 색으로 칠한 페이지 수(페이지마다 첫 태그 기준)" title="숫자는 그 태그 색으로 칠한 페이지 수예요(페이지마다 첫 태그 하나로 칠해요)" hidden></div>
+      <div id="group-legend" class="hud-note color-legend" role="group" aria-label="색 그룹" hidden></div>
+      <div id="notice" class="hud-note" role="status" aria-live="polite"></div>
+    </header>
+
+    <div class="middle">
+      <!-- 필터 패널(G3): 구역별로 나눈 보기 설정. 머리를 눌러 접고 펴며 열림 상태를 기억한다 -->
+      <aside id="filter-panel" class="filter-panel floating" aria-label="필터와 보기 설정">
+        <button id="filter-toggle" type="button" class="filter-head" aria-expanded="true" aria-controls="filter-body">
+          <svg class="icon" aria-hidden="true"><use href="#i-filter" /></svg>
+          <span class="filter-title">필터<span id="filter-count" class="count" hidden></span></span>
+          <span id="filter-summary" class="filter-summary"></span>
+          <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+        </button>
+        <div id="filter-body" class="filter-body">
+          <section class="fp-section" aria-labelledby="fp-nodes">
+            <h3 id="fp-nodes">점</h3>
+            <p class="hint">점 종류는 위 칩으로 보이거나 숨겨요</p>
+            <label class="switch-row"><input id="isolated" type="checkbox" role="switch" />연결 없는 페이지 숨기기</label>
+          </section>
+          <section class="fp-section link-kinds" aria-labelledby="link-kinds-title" aria-describedby="link-kinds-hint">
+            <h3 id="link-kinds-title">선</h3>
+            <p class="hint" id="link-kinds-hint">눌러서 보이거나 숨겨요. 선은 종류마다 이 모양으로 그려요</p>
+            <div class="kind-grid">
+              <button id="link-mention" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><text x="0" y="8.5">@@@</text></svg>@언급</button>
+              <button id="link-link" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>링크</button>
+              <button id="link-linkToPage" class="kind" type="button" aria-pressed="true"><svg class="line-swatch" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>페이지로 연결</button>
+              <button id="link-relation" class="kind" type="button" aria-pressed="true"><svg class="line-swatch double" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg>relation</button>
+              <button id="link-subItem" class="kind" type="button" aria-pressed="true"><svg class="line-swatch subitem" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>하위 항목</button>
+              <button id="link-dependency" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dependency" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg>종속성</button>
+              <button id="link-synced" class="kind" type="button" aria-pressed="true"><svg class="line-swatch dotted" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" /></svg>동기화 블록</button>
+            </div>
+          </section>
+          <section class="fp-section" aria-labelledby="fp-layers">
+            <h3 id="fp-layers">레이어</h3>
+            <!-- 처음 쓰는 사람은 모두 켜져 있다(F-63). 바꾸면 이 브라우저에 기억한다 -->
+            <label class="switch-row"><input id="hierarchy" type="checkbox" role="switch" checked />하위 페이지 선</label>
+            <label class="switch-row"><input id="db-nodes" type="checkbox" role="switch" checked /><span class="swatch database" aria-hidden="true"></span>DB 점</label>
+            <label class="switch-row"><input id="tag-nodes" type="checkbox" role="switch" checked /><span class="swatch tag" aria-hidden="true"></span>태그 점</label>
+          </section>
+          <section class="fp-section" aria-labelledby="fp-colors">
+            <h3 id="fp-colors">색</h3>
+            <label class="switch-row"><input id="db-colors" type="checkbox" role="switch" />DB별로 색 나누기</label>
+            <label class="switch-row"><input id="tag-colors" type="checkbox" role="switch" />태그별로 색 나누기</label>
+            <!-- 색 그룹은 펼쳐 쓰는 편집 칸이라 접어 둔다 -->
+            <details class="groups">
+              <summary>색 그룹<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+              <p class="hint">조건에 맞는 페이지를 그 색으로 칠해요. 여러 그룹에 걸리면 위의 그룹 색이에요</p>
+              <ol id="group-editor"></ol>
+              <button id="group-add" type="button">+ 그룹 추가</button>
+            </details>
+          </section>
+          <section class="fp-section" aria-labelledby="fp-show">
+            <h3 id="fp-show">표시</h3>
+            <label class="switch-row"><input id="recent" type="checkbox" role="switch" checked /><span class="swatch recent" aria-hidden="true"></span>최근 7일 안에 고친 페이지 표시</label>
+            <div class="local" role="group" aria-label="주변만 보기">
+              <label class="switch-row"><input id="local" type="checkbox" role="switch" aria-describedby="local-hint" />선택한 페이지 주변만</label>
+              <select id="local-depth" aria-label="몇 단계까지 볼지">
+                <option value="1">1단계</option>
+                <option value="2" selected>2단계</option>
+                <option value="3">3단계</option>
+              </select>
+            </div>
+            <p id="local-hint" class="hint" hidden>먼저 페이지를 골라 주세요</p>
+          </section>
+          <details class="fp-section advanced">
+            <summary>고급<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+            <div class="tag-nodes" role="group" aria-labelledby="tag-props-title">
+              <span class="panel-title" id="tag-props-title">태그로 쓸 속성</span>
+              <span class="hint" id="tag-props-hint">"태그 점"과 색 그룹의 태그 조건이 함께 써요. 다중 선택 속성은 기본으로 켜져 있어요</span>
+              <ul id="tag-prop-list" aria-describedby="tag-props-hint"></ul>
+            </div>
+            <div class="tag-nodes" role="group" aria-labelledby="relation-roles-title">
+              <span class="panel-title" id="relation-roles-title">relation 속성 역할</span>
+              <span class="hint" id="relation-roles-hint">DB 하위 항목·종속성 속성을 하위 항목 선(상위 → 하위)·종속성 선(막는 일 → 막히는 일)으로 그려요. 이름으로 짐작하고, 틀리면 여기서 고쳐요</span>
+              <ul id="relation-role-list" aria-describedby="relation-roles-hint"></ul>
+            </div>
+          </details>
+          <div class="fp-footer">
+            <button id="filter-clear-all" type="button" hidden>필터 모두 끄기</button>
+            <!-- 보기 옵션을 처음 상태로(F-59). 색 그룹·태그 속성·relation 역할·저장한 보기는 그대로 둔다 -->
+            <button id="view-reset" type="button" class="quiet" title="점·선·레이어·색·표시·기간을 처음 상태로 되돌려요. 색 그룹과 저장한 보기는 그대로예요">보기 초기화</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 확대·축소·맞춤: 오른쪽 아래(⚙ 위) -->
+      <div class="zoom floating" role="group" aria-label="화면 조절">
+        <button id="zoom-in" class="icon-button" type="button" aria-label="확대" title="확대"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></button>
+        <button id="zoom-out" class="icon-button" type="button" aria-label="축소" title="축소"><svg class="icon" aria-hidden="true"><use href="#i-minus" /></svg></button>
+        <button id="zoom-fit" class="icon-button" type="button" aria-label="전체 보기" title="전체 보기"><svg class="icon" aria-hidden="true"><use href="#i-fit" /></svg></button>
+      </div>
+
+      <!-- 선택한 페이지(F-60): 오른쪽 서랍(지도를 덮는다), 좁으면 아래 시트. ✕(선택 해제)나 Esc로 닫는다 -->
+      <section id="selection" class="drawer floating" aria-label="선택한 페이지" hidden>
+        <div class="drawer-head">
+          <span class="sel-name"><span class="sr-only">선택한 페이지: </span><strong id="sel-title"></strong></span>
+          <button id="sel-clear" type="button" class="icon-button" aria-label="선택 해제" title="선택 해제 (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+        </div>
+        <div class="drawer-body">
+          <button id="sel-open" type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-open" /></svg>Notion에서 열기</button>
+          <p id="sel-meta" class="hint"></p>
+          <!-- 읽을 수 없는 페이지를 골랐을 때 이유와 해결 방법(A4) -->
+          <p id="sel-unreadable" class="callout" hidden></p>
+          <div class="links">
+            <section id="members" aria-labelledby="members-title" hidden><h2 id="members-title"></h2><p class="hint">누르면 그 페이지로 옮겨 가요</p><ul id="sel-members"></ul></section>
+            <section id="sel-in-box" aria-labelledby="in-title"><h2 id="in-title">받은 연결</h2><p class="hint">이 페이지를 가리키는 페이지</p><ul id="sel-in"></ul></section>
+            <section id="sel-out-box" aria-labelledby="out-title"><h2 id="out-title">보낸 연결</h2><p class="hint">이 페이지가 가리키는 페이지</p><ul id="sel-out"></ul></section>
+            <section id="mentions" aria-labelledby="mention-title"><h2 id="mention-title">연결 안 된 언급</h2><p class="hint">제목이 연결 없이 글자로만 적힌 페이지(누르면 Notion에서 열기)</p><p id="mentions-note"></p><ul id="sel-mentions"></ul></section>
+            <section id="path" aria-labelledby="path-title">
+              <h2 id="path-title">다른 페이지까지 경로</h2>
+              <p class="hint">페이지를 고르면 가장 짧은 길과 단계마다 왜 이어졌는지 보여 줘요</p>
+              <div class="combo">
+                <label><span class="sr-only">경로를 찾을 페이지</span>
+                  <span class="search-box">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+                    <input id="path-search" type="text" placeholder="페이지 제목" role="combobox" aria-expanded="false" aria-controls="path-list" aria-autocomplete="list" autocomplete="off" />
+                  </span>
+                </label>
+                <ul id="path-list" class="search-list" role="listbox" aria-label="경로를 찾을 페이지 후보" hidden></ul>
+              </div>
+              <p id="path-note"></p>
+              <ol id="path-result"></ol>
+              <button id="path-clear" type="button" class="quiet" hidden>경로 지우기</button>
+            </section>
+          </div>
+        </div>
+      </section>
     </div>
+
+    <!-- 아래 독: 왼쪽 범례 · 가운데 검색 알약 · 오른쪽 ⚙ -->
+    <div class="dock">
+      <!-- 범례(B1): 점·선 모양의 뜻을 한곳에. 켜고 끄기는 위 칩과 필터 패널에서 하고, 여기서는 꺼진 것을 흐리게 알려 준다 -->
+      <details id="graph-legend" class="legend-card">
+        <summary class="button floating-button">범례<svg class="icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+        <div class="legend-card-body floating">
+          <section>
+          <h2 class="panel-title">점</h2>
+          <ul>
+            <li data-from="legend-page"><span class="mark" aria-hidden="true"><span class="swatch page"></span></span>페이지<span class="state"></span></li>
+            <li data-from="legend-db"><span class="mark" aria-hidden="true"><span class="swatch db"></span></span>DB 항목<span class="state"></span></li>
+            <li data-from="legend-unreadable"><span class="mark" aria-hidden="true"><span class="swatch unreadable"></span></span>읽을 수 없는 페이지(누르면 이유)<span class="state"></span></li>
+            <li data-from="db-nodes"><span class="mark" aria-hidden="true"><span class="swatch database"></span></span>DB 점(누르면 항목 목록)<span class="state"></span></li>
+            <li data-from="tag-nodes"><span class="mark" aria-hidden="true"><span class="swatch tag"></span></span>태그 점(누르면 페이지 목록)<span class="state"></span></li>
+            <li data-from="recent"><span class="mark" aria-hidden="true"><span class="swatch recent"></span></span>점 위 작은 점: 최근 7일 안에 고침<span class="state"></span></li>
+          </ul>
+          </section>
+          <section>
+          <h2 class="panel-title">선</h2>
+          <ul>
+            <li data-from="link-mention"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><text x="0" y="8.5">@@@</text></svg></span>@언급<span class="state"></span></li>
+            <li data-from="link-link"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>본문 링크<span class="state"></span></li>
+            <li data-from="link-linkToPage"><span class="mark" aria-hidden="true"><svg class="line-swatch" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>페이지로 연결<span class="state"></span></li>
+            <li data-from="link-relation"><span class="mark" aria-hidden="true"><svg class="line-swatch double" viewBox="0 0 24 10"><line x1="0" y1="3" x2="24" y2="3" /><line x1="0" y1="7" x2="24" y2="7" /></svg></span>relation 속성<span class="state"></span></li>
+            <li data-from="link-subItem"><span class="mark" aria-hidden="true"><svg class="line-swatch subitem" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>DB 하위 항목(상위 → 하위)<span class="state"></span></li>
+            <li data-from="link-dependency"><span class="mark" aria-hidden="true"><svg class="line-swatch dependency" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /><polygon points="16,5 10,1.5 10,8.5" /></svg></span>종속성(막는 일 → 막히는 일)<span class="state"></span></li>
+            <li data-from="link-synced"><span class="mark" aria-hidden="true"><svg class="line-swatch dotted" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>동기화 블록<span class="state"></span></li>
+            <li data-from="hierarchy"><span class="mark" aria-hidden="true"><svg class="line-swatch dashed" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>하위 페이지 선<span class="state"></span></li>
+            <li><span class="mark" aria-hidden="true"><svg class="line-swatch thin" viewBox="0 0 24 10"><line x1="0" y1="5" x2="24" y2="5" /></svg></span>가는 선: DB 점·태그 점에 속함</li>
+          </ul>
+          </section>
+          <p class="hint">점에 마우스를 올리면 이어진 선이 진해지고 화살표가 가리키는 쪽을 보여 줘요. 켜고 끄기는 위 칩과 필터 패널에서 해요.</p>
+        </div>
+      </details>
+      <div class="search-pill">
+        <div class="combo">
+          <label><span class="sr-only">제목 검색</span>
+            <span class="search-box">
+              <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input id="search" type="text" placeholder="제목 검색" role="combobox" aria-expanded="false" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" />
+            </span>
+          </label>
+          <ul id="search-list" class="search-list floating" role="listbox" aria-label="검색 결과" hidden></ul>
+        </div>
+        <!-- 명령 창(F-62) 열기. 글자는 운영체제에 맞춰 ⌘K 또는 Ctrl K로 바뀐다 -->
+        <button id="palette-open" class="kbd-hint palette-key" type="button" aria-label="명령 창 열기" title="명령 창: 페이지와 명령 찾기">⌘K</button>
+        <!-- 다시 볼 페이지(F-38): 무엇을 꺼낼지는 ⚙ 메뉴에서 고른다 -->
+        <button id="resurface" class="icon-button" type="button" aria-label="다른 페이지 꺼내기" title="다른 페이지 꺼내기"><svg class="icon" aria-hidden="true"><use href="#i-shuffle" /></svg></button>
+      </div>
+      <button id="more-button" class="icon-button floating-button" type="button" popovertarget="more-menu" aria-label="더 보기: 내보내기·설정" title="더 보기: 내보내기·설정"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg></button>
+    </div>
+    </div>
+    </div>
+
+    <!-- ⚙ 메뉴: 가끔 쓰는 것(좁으면 창 모드·내보내기·"다른 페이지" 방식·설정·단축키) -->
+    <div id="more-menu" class="more-menu floating" popover>
+      <!-- 좁은 화면에서만: 위 칩 줄의 창 모드 단추를 여기로 옮긴다(hud.ts) -->
+      <section id="menu-modes" class="menu-modes"><h3 class="panel-title">보기 방식</h3></section>
+      <section class="export" aria-labelledby="export-title" aria-describedby="export-hint">
+        <h3 class="panel-title" id="export-title">내보내기</h3>
+        <p class="hint" id="export-hint">그림은 화면 그대로, 목록(CSV)은 점 종류·필터만 반영한 전체예요(주변만 보기·검색은 빼요)</p>
+        <button id="export-png" type="button" class="menu-item"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>그래프 그림(PNG)</button>
+        <button id="export-pages" type="button" class="menu-item"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>페이지 목록(CSV)</button>
+        <button id="export-links" type="button" class="menu-item"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>연결 목록(CSV)</button>
+      </section>
+      <hr />
+      <label class="resurface-mode"><span class="panel-title">"다른 페이지"로 꺼낼 것</span>
+        <select id="resurface-mode">
+          <option value="forgotten">잊힌 페이지(오래 안 고친 것)</option>
+          <option value="random">무작위</option>
+          <option value="lonely">외톨이(연결 1개 이하)</option>
+        </select>
+      </label>
+      <hr />
+      <button id="open-settings" type="button" class="menu-item"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg>설정 열기</button>
+      <hr />
+      <section class="shortcuts" aria-labelledby="shortcuts-title">
+        <h3 class="panel-title" id="shortcuts-title">단축키</h3>
+        <dl>
+          <dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>그래프에서 이어진 페이지로</dd>
+          <dt><kbd>Enter</kbd></dt><dd>고른 페이지 열기</dd>
+          <dt><kbd class="palette-key">⌘K</kbd></dt><dd>명령 창: 페이지·필터·보기 찾아 실행</dd>
+          <dt><kbd>Esc</kbd></dt><dd>선택 풀기·창 닫기</dd>
+        </dl>
+      </section>
+    </div>
+
+    <!-- ⌘K 명령 창(F-62, Preact) -->
+    <div id="palette-root"></div>
     <p id="live" class="sr-only" aria-live="polite"></p>
     <p id="progress-live" class="sr-only" aria-live="polite"></p>
     <script type="module" src="/src/extension/graph-view/main.ts"></script>
