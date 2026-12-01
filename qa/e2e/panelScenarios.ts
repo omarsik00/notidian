@@ -10,8 +10,9 @@ const panelStarts = (title: string): string => `String(${PANEL}).startsWith(${JS
 // 도구줄 버튼·입력칸이 화면에 보이는 순서(위→아래, 왼→오)와 키보드 순서(문서 순서)가 같은지.
 // 같은 줄이라도 높이가 다른 요소(선택 상자 등)는 윗변이 달라서 세로 가운데로 줄을 판단한다
 const TAB_ORDER_MATCHES = `(() => {
-  // 닫힌 접이식 묶음(details) 안의 요소는 위치는 있어도 보이지 않고 키보드로도 가지 않아서 뺀다
-  const reachable = (e) => e.offsetParent !== null && (!e.closest('details:not([open])') || e.tagName === 'SUMMARY');
+  // 닫힌 접이식 묶음(details) 안의 요소는 위치는 있어도 보이지 않고 키보드로도 가지 않아서 뺀다.
+  // 그 묶음 자신의 제목(summary)만 남긴다(닫힌 메뉴 안의 접는 칸 제목은 뺀다)
+  const reachable = (e) => { const closed = e.closest('details:not([open])'); return e.offsetParent !== null && (!closed || (e.tagName === 'SUMMARY' && e.parentElement === closed && !closed.parentElement.closest('details:not([open])'))); };
   const pos = [...document.querySelectorAll('header button, header input, header select, header summary')].filter(reachable).map((e) => { const r = e.getBoundingClientRect(); return { mid: r.top + r.height / 2, left: r.left }; });
   return pos.every((p, i) => i === 0 || p.mid > pos[i - 1].mid + 8 || (Math.abs(p.mid - pos[i - 1].mid) <= 8 && p.left > pos[i - 1].left));
 })()`;
@@ -28,12 +29,22 @@ export async function narrowLayout(browser: Browser, check: Check): Promise<void
     const page = await browser.open(browser.ext('graph.html?mode=side'), { width: 360, height: 800, scheme });
     await waitFor(page, `!!document.querySelector('#graph canvas')`);
     const header = `Math.round(document.querySelector('header').getBoundingClientRect().height)`;
-    await expect(check, page, `360px(${scheme}): 도구줄 200px 이하, 가로 넘침 없음`, `${header} <= 200 && ${NO_HSCROLL}`, header);
+    // 하위 페이지 선·DB 점·태그 점 스위치를 도구줄로 꺼내며(2026-12-01, 사용자 요청) 한 줄이 늘어 200 → 210px로 올렸다
+    await expect(check, page, `360px(${scheme}): 도구줄 210px 이하, 가로 넘침 없음`, `${header} <= 210 && ${NO_HSCROLL}`, header);
     await expect(check, page, `360px(${scheme}): 키보드 순서 = 화면 순서`, TAB_ORDER_MATCHES);
     const colors = (await page.run(`[getComputedStyle(document.getElementById('search'), '::placeholder').color, getComputedStyle(document.body).backgroundColor]`)) as [string, string];
     const ratio = contrastRatio(toHex(colors[0]), toHex(colors[1]));
     check(`360px(${scheme}): 검색 안내 문구 대비 4.5:1 이상`, ratio >= 4.5, ratio.toFixed(2));
     await page.shot(`narrow-${scheme}`);
+    await page.run(`document.querySelector('.export-menu').open = true`);
+    await expect(check, page, `360px(${scheme}): 내보내기 메뉴가 화면 안`, `${NO_HSCROLL} && document.querySelector('.export-menu .options-panel').getBoundingClientRect().right <= 360`, `document.querySelector('.export-menu .options-panel').getBoundingClientRect().right`);
+    await page.run(`document.querySelector('.export-menu').open = false`);
+    // 범례 카드(B1): 360px에서 펼쳐도 화면 안, 확대 버튼과 겹치지 않음
+    await page.run(`document.getElementById('graph-legend').open = true`);
+    const card = `document.querySelector('.legend-card-body').getBoundingClientRect()`;
+    await expect(check, page, `360px(${scheme}): 범례 카드가 화면 안, 확대 버튼과 안 겹침`, `${NO_HSCROLL} && ${card}.right <= 360 && ${card}.top >= 0 && ${card}.right < document.querySelector('.zoom').getBoundingClientRect().left`, `JSON.stringify(${card})`);
+    await page.shot(`legend-${scheme}`);
+    await page.run(`document.getElementById('graph-legend').open = false`);
   }
 }
 

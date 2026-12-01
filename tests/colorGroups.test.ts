@@ -33,7 +33,7 @@ test('색 그룹 이름과 저장값 확인', () => {
   assert.equal(groupLabel({ kind: 'title', value: ' 회의 ' }, names), '"회의" 포함');
   assert.equal(groupLabel({ kind: 'database', value: 'db1' }, names), 'DB db1');
   assert.equal(groupLabel({ kind: 'parent', value: 'b' }, names), '페이지 b 아래');
-  assert.deepEqual(parseGroups([{ rule: { kind: 'title', value: '회의' }, color: 1 }, { rule: { kind: 'tag', value: 'x' }, color: 0 }, null, 'x']), [{ rule: { kind: 'title', value: '회의' }, color: 1 }]);
+  assert.deepEqual(parseGroups([{ rule: { kind: 'title', value: '회의' }, color: 1 }, { rule: { kind: 'person', value: 'x' }, color: 0 }, null, 'x']), [{ rule: { kind: 'title', value: '회의' }, color: 1 }]);
   assert.equal(parseGroups(Array.from({ length: 9 }, () => ({ rule: { kind: 'title', value: 'a' }, color: 0 }))).length, MAX_GROUPS);
   assert.deepEqual(parseGroups(undefined), []);
 });

@@ -8,7 +8,6 @@ import { demoData } from '../src/graph/demoData.ts';
 import { findUnlinkedMentions, prepareTexts } from '../src/graph/unlinkedMentions.ts';
 import { applyFilters, hideIsolated, localSubgraph, SHOW_ALL } from '../src/graph/filter.ts';
 import type { PageRecord } from '../src/graph/types.ts';
-import { fetchDataSourceTitle } from '../src/notion/endpoints.ts';
 import { summarizePage } from '../src/notion/pageMapping.ts';
 import { buildRows, linkedPages } from '../src/graph/rows.ts';
 import type { GraphData } from '../src/graph/types.ts';
@@ -19,9 +18,9 @@ const node = (id: string, kind: 'page' | 'dbItem' = 'page', unreadable = false, 
 const data: GraphData = {
   nodes: [node('a', 'page', false, 2), node('b', 'dbItem', false, 2), node('c', 'page', true, 1), node('d')],
   links: [
-    { source: 'a', target: 'b', bidirectional: true, hierarchy: false },
-    { source: 'b', target: 'c', bidirectional: false, hierarchy: false },
-    { source: 'd', target: 'a', bidirectional: false, hierarchy: true },
+    { source: 'a', target: 'b', bidirectional: true, kinds: [], hierarchy: false },
+    { source: 'b', target: 'c', bidirectional: false, kinds: [], hierarchy: false },
+    { source: 'd', target: 'a', bidirectional: false, kinds: [], hierarchy: true },
   ],
 };
 
@@ -83,10 +82,10 @@ test('로컬 그래프: 선택한 페이지에서 단계 수만큼 방향 없이
   const chain: GraphData = {
     nodes: ['a', 'b', 'c', 'd', 'e'].map((id) => node(id)),
     links: [
-      { source: 'a', target: 'b', bidirectional: false, hierarchy: false },
-      { source: 'c', target: 'b', bidirectional: false, hierarchy: false },
-      { source: 'c', target: 'd', bidirectional: false, hierarchy: false },
-      { source: 'e', target: 'd', bidirectional: false, hierarchy: true },
+      { source: 'a', target: 'b', bidirectional: false, kinds: [], hierarchy: false },
+      { source: 'c', target: 'b', bidirectional: false, kinds: [], hierarchy: false },
+      { source: 'c', target: 'd', bidirectional: false, kinds: [], hierarchy: false },
+      { source: 'e', target: 'd', bidirectional: false, kinds: [], hierarchy: true },
     ],
   };
   const ids = (depth: number) => localSubgraph(chain, 'b', depth).nodes.map((n) => n.id);
@@ -117,17 +116,6 @@ test('DB별 색 데이터: 페이지 요약·그래프 점에 소속 DB, 이름 
   const pages = [record('x', 'db1'), record('y', 'db2'), record('z', 'db1'), record('w')];
   assert.deepEqual(unknownDatabases(pages, {}), ['db1', 'db2']);
   assert.deepEqual(unknownDatabases(pages, { db1: '할 일' }), ['db2']);
-});
-
-test('DB 이름 읽기: 이름을 돌려주고, 읽을 수 없으면 undefined(P2-3)', async () => {
-  const fake = new FakeNotion();
-  fake.dataSources.set('ds1', '할 일');
-  assert.equal(await fetchDataSourceTitle(fake.request, 'ds1'), '할 일');
-  assert.equal(await fetchDataSourceTitle(fake.request, 'missing'), undefined);
-  assert.deepEqual(fake.calls, ['GET /v1/data_sources/ds1', 'GET /v1/data_sources/missing']);
-  // 일시 오류는 "이름 없음"으로 굳히지 않도록 오류로 올린다
-  fake.inject('/v1/data_sources/ds1', { status: 502, body: { code: 'bad_gateway' } });
-  await assert.rejects(fetchDataSourceTitle(fake.request, 'ds1'), /502/);
 });
 
 test('예시 데이터: 모든 연결이 있는 페이지를 가리키고, 그래프 기능이 다 드러난다(P2-7)', () => {
@@ -176,4 +164,13 @@ test('CSV 내보내기: 페이지 목록과 연결 목록(양방향은 두 줄, 
     'b,c,가리킴,b,c',
     'd,a,상위→하위,d,a',
   ]);
+});
+
+test('읽을 수 없는 페이지 안내: 이유마다 할 일을 알려 준다(A4)', async () => {
+  const { unreadableHelp } = await import('../src/extension/options/view.ts');
+  assert.match(unreadableHelp('forbidden'), /··· 메뉴 → 연결/);
+  assert.match(unreadableHelp('not-found'), /지워졌거나/);
+  assert.match(unreadableHelp('error'), /다시 만들기/);
+  assert.match(unreadableHelp(undefined), /아직 읽지 않았거나/, '기록이 없으면(아직 안 읽음) 실패로 안내하지 않는다');
+  assert.match(unreadableHelp('not-a-page'), /페이지가 아니에요/);
 });

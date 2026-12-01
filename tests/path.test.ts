@@ -4,7 +4,7 @@ import { shortestPath } from '../src/graph/path.ts';
 import type { GraphData } from '../src/graph/types.ts';
 
 const node = (id: string) => ({ id, title: id, kind: 'page' as const, unreadable: false, degree: 0 });
-const link = (source: string, target: string, hierarchy = false) => ({ source, target, bidirectional: false, hierarchy });
+const link = (source: string, target: string, hierarchy = false) => ({ source, target, bidirectional: false, kinds: [], hierarchy });
 
 test('경로: 가장 짧은 길, 방향 무시, 하위 페이지 선 제외, 단계 상한(F-31)', () => {
   const data: GraphData = {

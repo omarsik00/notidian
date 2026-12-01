@@ -22,7 +22,7 @@ test('같은 쌍은 선 하나, 여러 번 가리켜도 하나', () => {
     { from: 'a', to: 'b' },
     { from: 'a', to: 'b' },
   ]);
-  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: false }]);
+  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: false, kinds: ['link'] }]);
 });
 
 test('A→B와 B→A는 양쪽 화살표 한 선', () => {
@@ -30,7 +30,7 @@ test('A→B와 B→A는 양쪽 화살표 한 선', () => {
     { from: 'a', to: 'b' },
     { from: 'b', to: 'a' },
   ]);
-  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: true }]);
+  assert.deepEqual(merged, [{ source: 'a', target: 'b', bidirectional: true, kinds: ['link'] }]);
 });
 
 test('자기 자신을 가리키는 연결은 버린다', () => {
@@ -71,7 +71,7 @@ test('계층 선은 스위치를 켤 때만, 부모가 점일 때만', () => {
   const off = buildGraph(pages, [], { hierarchy: false });
   const on = buildGraph(pages, [], { hierarchy: true });
   assert.equal(off.links.length, 0);
-  assert.deepEqual(on.links, [{ source: 'p', target: 'c', bidirectional: false, hierarchy: true }]);
+  assert.deepEqual(on.links, [{ source: 'p', target: 'c', bidirectional: false, kinds: [], hierarchy: true }]);
   assert.equal(on.nodes.find((node) => node.id === 'p')?.degree, 0);
 });
 

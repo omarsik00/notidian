@@ -16,6 +16,14 @@ export interface FakePage {
   relation?: string[];
   inTrash?: boolean;
   searchable?: boolean;
+  /** 페이지 아이콘 객체(실제 API 모양 그대로) */
+  icon?: Record<string, unknown> | null;
+  /** 검색 결과에서 수정 시각·아이콘이 빠진 부분 객체로 나온다 */
+  partialInSearch?: boolean;
+  /** 다중 선택 속성 "태그"의 값(F-47) */
+  tags?: string[];
+  /** 검색 결과에 속성이 빠진다(태그를 잃지 않는지 보려고) */
+  noPropertiesInSearch?: boolean;
 }
 
 const ok = (body: unknown): NotionResponse => ({ status: 200, body });
@@ -27,6 +35,8 @@ export class FakeNotion {
   databases = new Set<string>();
   /** 데이터 소스 ID → 이름. 없으면 404 */
   dataSources = new Map<string, string>();
+  /** 데이터 소스 ID → DB의 상위(`database_parent`). 없으면 응답에 넣지 않는다 */
+  dataSourceParents = new Map<string, Record<string, unknown>>();
   forbidden = new Set<string>();
   searchPageSize = 100;
   calls: string[] = [];
@@ -58,7 +68,9 @@ export class FakeNotion {
     if (kind === 'pages' && parts.length === 3) return this.getPage(id);
     if (kind === 'data_sources') {
       const name = this.dataSources.get(id);
-      return name === undefined ? error(404, 'object_not_found') : ok({ object: 'data_source', id, title: [{ plain_text: name }] });
+      if (name === undefined) return error(404, 'object_not_found');
+      const parent = this.dataSourceParents.get(id);
+      return ok({ object: 'data_source', id, title: [{ plain_text: name }], url: `https://app.notion.com/p/${id}`, ...(parent ? { database_parent: parent } : {}) });
     }
     if (kind === 'pages' && sub === 'properties') return this.relationItems(id);
     if (kind === 'blocks' && sub === 'children') return this.children(id);
@@ -72,10 +84,12 @@ export class FakeNotion {
       id: page.id,
       last_edited_time: page.edited,
       in_trash: page.inTrash === true,
+      icon: page.icon ?? null,
       parent: page.parent,
       url: `https://app.notion.com/p/${page.id.replaceAll('-', '')}`,
       properties: {
         title: { id: 'title', type: 'title', title: [{ plain_text: page.title }] },
+        ...(page.tags ? { 태그: { id: 'tags', type: 'multi_select', multi_select: page.tags.map((name) => ({ name })) } } : {}),
         ...(relation
           ? { 관련: { id: 'rel', type: 'relation', relation: relation.slice(0, 25).map((id) => ({ id })), has_more: relation.length > 25 } }
           : {}),
@@ -91,7 +105,15 @@ export class FakeNotion {
     const start = cursor ? Number(cursor) : 0;
     const end = start + Math.min(size ?? 100, this.searchPageSize);
     return ok({
-      results: visible.slice(start, end).map((page) => this.pageObject(page)),
+      results: visible.slice(start, end).map((page) => {
+        const object = this.pageObject(page);
+        if (page.noPropertiesInSearch) delete object.properties;
+        if (page.partialInSearch) {
+          delete object.icon;
+          delete object.last_edited_time;
+        }
+        return object;
+      }),
       has_more: end < visible.length,
       next_cursor: end < visible.length ? String(end) : null,
     });

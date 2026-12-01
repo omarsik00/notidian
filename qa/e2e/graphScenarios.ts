@@ -170,8 +170,21 @@ const pixelsOf = (hex: string): string => `(() => {
 /** 보기 옵션: 외톨이 숨기기와 DB별 색(P2-3). */
 export async function filtersAndGroups(browser: Browser, check: Check): Promise<void> {
   const page = await openGraph(browser);
+  await expect(check, page, '보기 옵션: 하위 페이지 선·DB 점·태그 점은 펼치지 않아도 도구줄에 보임', q(`['hierarchy', 'db-nodes', 'tag-nodes'].every((id) => $(id).offsetParent !== null && !$(id).closest('.options-panel'))`));
+  // A1: 하위 페이지 선 스위치도 DB 점·태그 점처럼 기억한다(다시 열어도 켜짐)
+  await page.run(`document.getElementById('hierarchy').click()`);
+  await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy === true)`);
+  await page.run(`window.__beforeReload = 1; location.reload()`);
+  await waitFor(page, `window.__beforeReload === undefined && !!document.querySelector('#graph canvas') && document.getElementById('empty').hidden`);
+  await expect(check, page, '보기 옵션: 하위 페이지 선 스위치를 다시 열어도 기억', `document.getElementById('hierarchy').checked`);
+  await page.run(`document.getElementById('hierarchy').click()`);
   await page.run(`document.querySelector('.options summary').click()`);
-  await expect(check, page, '보기 옵션: 펼치면 세 가지 옵션이 보임', q(`['hierarchy', 'isolated', 'db-colors'].every((id) => $(id).offsetParent !== null)`));
+  await expect(check, page, '보기 옵션: 펼치면 외톨이 숨기기·DB별 색이 보이고 색 그룹은 접혀 있음', q(`['isolated', 'db-colors'].every((id) => $(id).offsetParent !== null) && !document.querySelector('details.groups').open`));
+  // A2: 내보내기는 따로 된 메뉴. 펼치면 보기 메뉴는 닫힌다
+  await page.run(`document.querySelector('.export-menu summary').click()`);
+  await expect(check, page, '내보내기 메뉴: 펼치면 세 버튼이 보이고 보기 메뉴는 닫힘', q(`['export-png', 'export-pages', 'export-links'].every((id) => $(id).offsetParent !== null) && !document.querySelector('details.options:not(.export-menu)').open`));
+  await page.run(`document.querySelector('.export-menu summary').click()`);
+  await page.run(`document.querySelector('.options summary').click()`);
   await page.shot('view-options');
   await page.run(`document.getElementById('db-colors').click()`);
   const legend = `document.getElementById('db-legend').textContent`;

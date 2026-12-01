@@ -11,7 +11,7 @@ const ID = '12345678-9abc-4def-8123-456789abcdef';
 for (const [name, palette] of [['밝은 테마', LIGHT], ['어두운 테마', DARK]] as [string, Palette][]) {
   test(`${name}: 글자는 4.5:1, 점·선·강조는 3:1 이상(NF-3)`, () => {
     assert.ok(contrastRatio(palette.text, palette.background) >= 4.5, '글자');
-    for (const key of ['page', 'dbItem', 'unreadable', 'link', 'linkActive', 'focus'] as const) {
+    for (const key of ['page', 'dbItem', 'unreadable', 'link', 'linkActive', 'focus', 'recent', 'tag'] as const) {
       const ratio = contrastRatio(palette[key], palette.background);
       assert.ok(ratio >= 3, `${key} ${ratio.toFixed(2)}`);
     }

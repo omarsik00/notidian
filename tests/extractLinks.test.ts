@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { extractFromBlock, extractFromProperties } from '../src/notion/extractLinks.ts';
+import { extractFromBlock, extractFromProperties, syncedBlocksOf } from '../src/notion/extractLinks.ts';
 
 const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -85,4 +85,32 @@ test('relation 속성과 제목 속 @언급', () => {
 test('속성이 없거나 모양이 달라도 빈 결과', () => {
   assert.deepEqual(extractFromProperties(undefined), []);
   assert.deepEqual(extractFromProperties({ x: 'text' }), []);
+});
+
+test('북마크·임베드·링크 미리보기 블록의 Notion 주소도 링크로 센다(F-42)', () => {
+  const url = (id: string) => `https://app.notion.com/p/${hex(id)}`;
+  assert.deepEqual(extractFromBlock({ type: 'bookmark', bookmark: { url: url(A), caption: [] } }), [A]);
+  assert.deepEqual(extractFromBlock({ type: 'embed', embed: { url: url(B), caption: [] } }), [B]);
+  assert.deepEqual(extractFromBlock({ type: 'link_preview', link_preview: { url: url(C) } }), [C]);
+  assert.deepEqual(extractFromBlock({ type: 'bookmark', bookmark: { url: 'https://example.com/page', caption: [] } }), [], '바깥 주소는 연결이 아니다');
+  assert.deepEqual(extractFromBlock({ type: 'bookmark', bookmark: { url: url(A), caption: [pageMention(B)] } }).sort(), [A, B], '캡션 속 언급도 함께');
+});
+
+test('URL 속성의 Notion 주소도 링크로 센다(F-42)', () => {
+  const properties = {
+    참고: { type: 'url', url: `https://app.notion.com/p/${hex(A)}` },
+    바깥: { type: 'url', url: 'https://example.com' },
+    빈칸: { type: 'url', url: null },
+  };
+  assert.deepEqual(extractFromProperties(properties), [A]);
+});
+
+test('동기화 블록: 원본 블록 ID와 사본이 가리키는 원본 ID를 모은다(F-43)', () => {
+  const blocks = [
+    { id: A, type: 'synced_block', has_children: true, synced_block: { synced_from: null } },
+    { id: B, type: 'synced_block', has_children: true, synced_block: { synced_from: { type: 'block_id', block_id: C } } },
+    paragraph(pageMention(A)),
+  ];
+  assert.deepEqual(syncedBlocksOf(blocks), { originals: [A], refs: [C] });
+  assert.equal(syncedBlocksOf([paragraph(pageMention(A))]), undefined, '동기화 블록이 없으면 비워 둔다');
 });

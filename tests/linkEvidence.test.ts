@@ -49,3 +49,11 @@ test('연결 근거: 속성 이름과 다른 곳의 문장은 출처를 따로 �
   const cut = evidenceFromBlocks([paragraph('q', plain(`${party}${'가'.repeat(29)}`), mention(B))]).get(B);
   assert.equal(cut?.before, `…${'가'.repeat(29)}`, '30칸 경계에 걸린 이모지 반쪽은 버린다');
 });
+
+test('연결 근거: 북마크 블록과 URL 속성의 Notion 주소는 링크, URL 속성은 속성 이름과 함께(F-42)', () => {
+  const [A, B] = [uid(1), uid(2)];
+  const blocks = evidenceFromBlocks([{ id: 'b', type: 'bookmark', bookmark: { url: notionUrl(A), caption: [] } }]);
+  assert.deepEqual(blocks.get(A), { kinds: ['link'] });
+  const props = evidenceFromProperties({ 참고: { type: 'url', url: notionUrl(B) } });
+  assert.deepEqual(props.get(B), { kinds: ['link'], property: '참고' });
+});

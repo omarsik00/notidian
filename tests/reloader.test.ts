@@ -19,6 +19,14 @@ test('다시 읽기: 보이는 것이 그대로면 넘기지 않고, 주소·상
   assert.notEqual(graphSignature([page('a', { parentPageId: 'x' })], []), graphSignature([page('a', { databaseId: 'x' })], []));
 });
 
+test('다시 읽기: 아이콘·수정 시각·동기화 블록·태그가 바뀌어도 넘긴다(F-43·F-45·F-46·F-47)', () => {
+  const base = graphSignature([page('a')], []);
+  assert.notEqual(graphSignature([page('a', { icon: '📋' })], []), base);
+  assert.notEqual(graphSignature([page('a', { lastEdited: '2026-12-01T00:00:00.000Z' })], []), base);
+  assert.notEqual(graphSignature([page('a', { synced: { originals: [], refs: ['b'] } })], []), base);
+  assert.notEqual(graphSignature([page('a', { tags: [{ property: '태그', type: 'multi_select', value: 'x' }] })], []), base, '태그만 채워져도(F-47)');
+});
+
 test('다시 읽기: 늦게 끝난 옛 읽기는 버리고, 실패는 알리며, 그리기에 실패하면 다음에 다시 그린다', async () => {
   const pending: ((value: [PageRecord[], RawLink[]]) => void)[] = [];
   const received: string[] = [];

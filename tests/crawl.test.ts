@@ -474,3 +474,99 @@ test('업데이트 전에 받아 둔 속성(근거 없음)으로 이어 읽어�
   const evidence = (await h.store.allLinks()).find((l) => l.from === I1 && l.to === T1)?.evidence;
   assert.deepEqual(evidence, { kinds: ['relation'], property: '관련' });
 });
+
+test('동기화 블록: 원본·사본을 페이지에 저장하고, 다시 만들기 때 남기며, 다시 읽으면 바뀐 대로(F-43)', async () => {
+  const fake = buildWorld();
+  const original = { id: uid(50), type: 'synced_block', synced_block: { synced_from: null }, children: [paragraph('s1')] };
+  // 실제 API는 사본의 자식으로 원본 내용을 돌려준다. 그 안의 언급은 사본 페이지의 연결로 세지 않는다
+  const copy = { id: uid(51), type: 'synced_block', synced_block: { synced_from: { type: 'block_id', block_id: uid(50) } }, children: [paragraph('s2', mention(D))] };
+  fake.add({ id: uid(40), title: 'ORIG', parent: childOf(ROOT), edited: OLD, blocks: [original] });
+  fake.add({ id: uid(41), title: 'COPY', parent: childOf(ROOT), edited: OLD, blocks: [copy] });
+  const h = harness(fake);
+  await crawlAll(h);
+  assert.deepEqual((await h.store.getPage(uid(40)))?.synced, { originals: [uid(50)], refs: [] });
+  assert.deepEqual((await h.store.getPage(uid(41)))?.synced, { originals: [], refs: [uid(50)] });
+  assert.equal((await h.store.getPage(A))?.synced, undefined, '동기화 블록이 없는 페이지는 비워 둔다');
+  assert.deepEqual(await targetsOf(h, uid(41)), [], '사본 안의 내용(원본 것)은 사본 페이지의 연결이 아니다');
+
+  await crawlAll(h);
+  assert.deepEqual((await h.store.getPage(uid(41)))?.synced, { originals: [], refs: [uid(50)] }, '바뀌지 않아 다시 읽지 않아도 남는다');
+
+  const copyPage = fake.pages.get(uid(41));
+  if (!copyPage) throw new Error('없음');
+  copyPage.blocks = [paragraph('s3')];
+  copyPage.edited = '2026-11-13T07:30:00.000Z';
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(uid(41)))?.synced, undefined, '사본을 지우고 다시 읽으면 사라진다');
+});
+
+test('아이콘: 검색 결과·언급으로 받은 페이지 모두 이모지만 저장하고, 지우면 없앤다(F-45)', async () => {
+  const fake = buildWorld();
+  const a = fake.pages.get(A);
+  const d = fake.pages.get(D);
+  if (!a || !d) throw new Error('없음');
+  a.icon = { type: 'emoji', emoji: '📋' };
+  d.icon = { type: 'emoji', emoji: '🐛' };
+  d.searchable = false;
+  const b = fake.pages.get(B);
+  if (b) b.icon = { type: 'external', external: { url: 'https://example.com/x.png' } };
+  const h = harness(fake);
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(A))?.icon, '📋');
+  assert.equal((await h.store.getPage(D))?.icon, '🐛', '검색에 안 나와 언급으로 받은 페이지도');
+  assert.equal((await h.store.getPage(B))?.icon, undefined, '바깥 이미지 아이콘은 저장하지 않는다');
+
+  a.icon = null;
+  a.edited = '2026-11-13T07:30:00.000Z';
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(A))?.icon, undefined, '아이콘을 지우면 없앤다');
+});
+
+test('아이콘: 검색 결과가 아이콘 없는 부분 객체여도 저장된 아이콘을 잃지 않는다(F-45)', async () => {
+  const fake = buildWorld();
+  const a = fake.pages.get(A);
+  if (!a) throw new Error('없음');
+  a.icon = { type: 'emoji', emoji: '📋' };
+  const h = harness(fake);
+  await crawlAll(h);
+  a.partialInSearch = true;
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(A))?.icon, '📋');
+});
+
+test('태그: 검색 결과·언급으로 받은 페이지 모두 저장하고, 지우면 없애며, 속성이 빠진 검색 결과로는 잃지 않는다(F-47)', async () => {
+  const fake = buildWorld();
+  const a = fake.pages.get(A);
+  const d = fake.pages.get(D);
+  if (!a || !d) throw new Error('없음');
+  a.tags = ['디자인', '백엔드'];
+  d.tags = ['회의'];
+  d.searchable = false;
+  const h = harness(fake);
+  await crawlAll(h);
+  assert.deepEqual((await h.store.getPage(A))?.tags?.map((tag) => tag.value), ['디자인', '백엔드']);
+  assert.deepEqual((await h.store.getPage(D))?.tags, [{ property: '태그', type: 'multi_select', value: '회의' }], '검색에 안 나와 언급으로 받은 페이지도');
+
+  a.noPropertiesInSearch = true;
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(A))?.tags?.length, 2, '속성이 빠진 검색 결과로는 지우지 않는다');
+
+  a.noPropertiesInSearch = false;
+  a.tags = [];
+  a.edited = '2026-11-13T07:30:00.000Z';
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(A))?.tags, undefined, '태그를 지우면 없앤다');
+});
+
+test('태그: 업데이트 전에 색인한, 검색에 안 나오는 페이지도 다시 확인할 때 태그가 채워진다(F-47)', async () => {
+  const fake = buildWorld();
+  const d = fake.pages.get(D);
+  if (!d) throw new Error('없음');
+  d.searchable = false;
+  const h = harness(fake);
+  await crawlAll(h);
+  assert.equal((await h.store.getPage(D))?.tags, undefined);
+  d.tags = ['회의'];
+  await crawlAll(h);
+  assert.deepEqual((await h.store.getPage(D))?.tags?.map((tag) => tag.value), ['회의'], '수정 시각이 그대로여도');
+});
