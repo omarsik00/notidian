@@ -16,11 +16,11 @@ for (const [name, block, palette] of [['밝은 테마', css.slice(0, darkStart),
   test(`${name} 화면 색: 글자 4.5:1, 입력칸 테두리·초점 3:1 이상, 바탕·글자는 그래프 팔레트와 같다(NF-3)`, () => {
     const t = tokens(block);
     const ratio = (fg = '', bg = '') => contrastRatio(t[fg] as string, t[bg] as string);
-    for (const [fg, bg] of [['text', 'bg'], ['text', 'surface'], ['text', 'hover'], ['text', 'pressed'], ['muted', 'bg'], ['muted', 'surface'], ['on-accent', 'accent'], ['accent', 'bg'], ['danger', 'bg']]) {
+    for (const [fg, bg] of [['text', 'bg'], ['text', 'surface'], ['text', 'hover'], ['text', 'pressed'], ['muted', 'bg'], ['muted', 'surface'], ['text', 'float'], ['muted', 'float'], ['accent', 'float'], ['on-accent', 'accent'], ['accent', 'bg'], ['danger', 'bg']]) {
       assert.ok(ratio(fg, bg) >= 4.5, `${fg}/${bg} ${ratio(fg, bg).toFixed(2)}`);
     }
     // 입력칸 테두리, 고른 세그먼트 테두리(회색 묶음 위), 고른 검색 후보 막대, 초점 테두리
-    for (const [fg, bg] of [['border-strong', 'bg'], ['border-strong', 'surface'], ['accent', 'pressed'], ['ring', 'bg'], ['ring', 'surface']]) {
+    for (const [fg, bg] of [['border-strong', 'bg'], ['border-strong', 'surface'], ['border-strong', 'float'], ['accent', 'surface'], ['accent', 'pressed'], ['ring', 'bg'], ['ring', 'surface']]) {
       assert.ok(ratio(fg, bg) >= 3, `${fg}/${bg} ${ratio(fg, bg).toFixed(2)}`);
     }
     assert.deepEqual([t.bg, t.text], [palette.background, palette.text]);

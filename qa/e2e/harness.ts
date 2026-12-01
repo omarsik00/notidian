@@ -20,7 +20,8 @@ export interface Page {
   /** 페이지 안에서 식을 계산해 값을 돌려준다. 예외가 나면 그 메시지로 실패한다. */
   run(expression: string): Promise<unknown>;
   type(text: string): Promise<void>;
-  press(key: 'Enter'): Promise<void>;
+  /** Shift+Tab은 `shift`로 */
+  press(key: 'Enter' | 'Tab', shift?: boolean): Promise<void>;
   shot(name: string): Promise<void>;
   close(): void;
 }
@@ -88,10 +89,12 @@ function connect(wsUrl: string, shotDir: string): Page {
     async type(text) {
       for (const ch of text) await send('Input.dispatchKeyEvent', { type: 'char', text: ch, key: ch });
     },
-    async press(key) {
+    async press(key, shift = false) {
       // 실제 키보드처럼 Enter에는 입력 문자(\r)를 붙여야 버튼이 눌린다
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: 13, text: '\r' });
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: 13 });
+      const code = key === 'Enter' ? 13 : 9;
+      const modifiers = shift ? 8 : 0;
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code, modifiers, ...(key === 'Enter' ? { text: '\r' } : {}) });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code, modifiers });
     },
     async shot(name) {
       const { data } = (await send('Page.captureScreenshot', { format: 'png' })) as { data: string };

@@ -80,7 +80,8 @@ export async function linkHover(browser: Browser, check: Check): Promise<void> {
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x, y: spot.y });
   await sleep(200);
   const TIP = `document.querySelector('.link-tooltip')`;
-  await expect(check, page, '선 근거: 선에 올리면 말풍선(방향 표시)', `!${TIP}.hidden && (${TIP}.textContent.includes(' → ') || ${TIP}.textContent.includes('하위 페이지'))`, `${TIP}.textContent`);
+  // 태그 점·DB 점이 처음부터 켜져 있어(F-63) 소속 선(태그·DB)에 올라갈 수도 있다
+  await expect(check, page, '선 근거: 선에 올리면 말풍선(방향 또는 관계 표시)', `!${TIP}.hidden && [' → ', '하위 페이지', '에 단 태그', ' 안의 DB', 'DB의 항목'].some((text) => ${TIP}.textContent.includes(text))`, `${TIP}.textContent`);
   await expect(check, page, '선 근거: 말풍선은 화면 읽기 프로그램에 숨기고 그래프 영역 안에', `${TIP}.getAttribute('aria-hidden') === 'true' && ${TIP}.getBoundingClientRect().right <= document.getElementById('graph-area').getBoundingClientRect().right + 1`);
   await page.shot('link-hover');
   const corner = (await page.run(`(() => { const b = document.getElementById('graph').getBoundingClientRect(); return { x: b.left + 3, y: b.top + 3 }; })()`)) as { x: number; y: number };

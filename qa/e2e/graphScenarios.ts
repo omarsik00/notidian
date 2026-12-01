@@ -30,7 +30,7 @@ export async function optionsAndSeed(browser: Browser, check: Check): Promise<vo
   check('안전: 점검 중 api.notion.com에 닿지 않음', String(reached).startsWith('blocked'), reached);
   await expect(check, page, '설정: 토큰 없으면 1단계가 지금 할 차례', `${STEPS} === 'active,todo,todo'`, STEPS);
   await expect(check, page, '설정: 토큰 없으면 시작 버튼 꺼짐', `document.getElementById('index-start').disabled`);
-  await expect(check, page, '설정: 데이터·개인정보 안내가 있음', `document.getElementById('privacy-title')?.textContent === '4. 데이터는 어디에 있나요'`);
+  await expect(check, page, '설정: 데이터·개인정보 안내가 있음', `document.getElementById('privacy-title')?.textContent === '데이터와 개인정보'`);
   await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
   await expect(check, page, '설정: 360px 가로 넘침 없음', NO_HSCROLL);
   await page.shot('options-360');
@@ -57,11 +57,15 @@ export async function optionsAndSeed(browser: Browser, check: Check): Promise<vo
   empty.close();
   await page.run(SEED_SAMPLE);
   await expect(check, page, '설정: 토큰·지도 있으면 3단계가 지금 할 차례', `${STEPS} === 'done,done,active'`, STEPS);
+  // 구역은 저장값을 읽은 뒤에 생기므로, 주소의 #구역으로 직접 옮겨 가고 목차도 그 구역을 표시한다(F-57)
+  const deep = await browser.open(browser.ext('options.html#privacy'));
+  await expect(check, deep, '설정: #privacy로 열면 그 구역으로 내려가고 목차가 표시', `scrollY > 0 && document.getElementById('privacy').getBoundingClientRect().top < innerHeight && document.querySelector('.toc a[aria-current]')?.getAttribute('href') === '#privacy'`, `[scrollY, document.querySelector('.toc a[aria-current]')?.getAttribute('href')]`);
+  deep.close();
 }
 
 async function legendAndZoom(page: Page, check: Check): Promise<void> {
   await page.run(`document.getElementById('legend-db').click()`);
-  const hidden = q(`$('legend-db').getAttribute('aria-pressed') + ',' + getComputedStyle($('legend-db')).textDecorationLine`);
+  const hidden = q(`$('legend-db').getAttribute('aria-pressed') + ',' + getComputedStyle($('legend-db').querySelector('.chip-label')).textDecorationLine`);
   await expect(check, page, '범례: DB 항목을 누르면 숨김 표시(줄긋기)', `${hidden} === 'false,line-through'`, hidden);
   await page.run(`document.getElementById('legend-db').click()`);
   for (const id of ['legend-page', 'legend-db', 'legend-unreadable']) await page.run(`document.getElementById('${id}').click()`);
@@ -134,8 +138,30 @@ export async function currentPage(browser: Browser, check: Check): Promise<void>
   for (let i = 0; i < 2; i += 1) await page.run(`document.getElementById('legend-page').click()`);
   await sleep(500);
   await expect(check, page, '지금 페이지: 필터를 껐다 켜도 사용자 선택 유지', panelStarts('항목 11'), PANEL);
+  // 서랍(F-60): 검색으로 골랐으면 초점은 서랍의 "Notion에서 열기"로, 서랍 안 Esc로 닫으면 검색창으로 돌아온다(가운데 창을 닫는 문서 Esc까지 가지 않음)
+  await expect(check, page, '서랍: 고르면 초점이 "Notion에서 열기"로', `document.activeElement?.id === 'sel-open'`, `document.activeElement?.id`);
+  const ESC = `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
+  // 경로 찾기 칸의 목록이 열려 있으면 Esc는 목록만 닫는다
+  await page.run(`(() => { const s = document.getElementById('path-search'); s.value = ''; s.focus(); })()`);
+  await page.type('로드');
+  await waitFor(page, `document.getElementById('path-search').getAttribute('aria-expanded') === 'true'`);
+  await page.run(ESC);
+  await expect(check, page, '서랍: 경로 찾기 목록이 열려 있으면 Esc는 목록만 닫음', q(`$('path-search').getAttribute('aria-expanded') === 'false' && !$('selection').hidden`));
+  await page.run(`document.getElementById('sel-open').focus()`);
+  await page.run(`window.__escReached = false; window.__escSpy = (e) => { if (e.key === 'Escape') window.__escReached = true; }; document.addEventListener('keydown', window.__escSpy)`);
+  await page.run(ESC);
+  await expect(check, page, '서랍: 안에서 Esc를 누르면 닫히고 초점은 검색창으로, 문서까지 가지 않음', q(`$('selection').hidden && document.activeElement === $('search') && window.__escReached === false`), `document.activeElement?.id`);
+  await page.run(`document.removeEventListener('keydown', window.__escSpy)`);
+  await pick(page, '항목 11');
+  await waitFor(page, panelStarts('항목 11'));
   await page.run(`document.getElementById('sel-clear').click()`);
-  await expect(check, page, '선택 해제: 서랍 숨김·목록 비움', q(`$('selection').hidden && $('sel-in').children.length === 0`));
+  await expect(check, page, '선택 해제: ✕도 서랍을 닫고 초점을 돌려줌, 목록 비움', q(`$('selection').hidden && $('sel-in').children.length === 0 && document.activeElement === $('search')`));
+  // 다른 까닭(점 종류를 숨겨 고른 페이지가 빠짐)으로 서랍이 닫혀도 서랍 안의 초점을 잃지 않는다
+  await pick(page, '항목 11');
+  await waitFor(page, `document.activeElement?.id === 'sel-open'`);
+  await page.run(`document.getElementById('legend-db').click()`);
+  await expect(check, page, '서랍: 고른 페이지가 숨겨져 닫혀도 초점이 검색창으로', q(`$('selection').hidden && document.activeElement === $('search')`), `document.activeElement?.id || document.activeElement?.tagName`);
+  await page.run(`document.getElementById('legend-db').click()`);
   await page.run(`document.getElementById('view-list').click()`);
   await page.run(`chrome.storage.session.set({ focusPageId: 'p5' })`);
   await expect(check, page, '지금 페이지: 목록 보기에서도 선택', panelStarts('데이터 모델'), PANEL);
@@ -170,21 +196,25 @@ const pixelsOf = (hex: string): string => `(() => {
 /** 보기 옵션: 외톨이 숨기기와 DB별 색(P2-3). */
 export async function filtersAndGroups(browser: Browser, check: Check): Promise<void> {
   const page = await openGraph(browser);
-  await expect(check, page, '보기 옵션: 하위 페이지 선·DB 점·태그 점은 펼치지 않아도 도구줄에 보임', q(`['hierarchy', 'db-nodes', 'tag-nodes'].every((id) => $(id).offsetParent !== null && !$(id).closest('.options-panel'))`));
-  // A1: 하위 페이지 선 스위치도 DB 점·태그 점처럼 기억한다(다시 열어도 켜짐)
+  // F-59·F-63: 넓은 화면은 필터 패널이 펼쳐진 채 시작하고, 레이어(하위 페이지 선·DB 점·태그 점)는 처음엔 모두 켜짐
+  await expect(check, page, '필터 패널: 넓은 화면은 펼쳐진 채 시작, 레이어 스위치가 보이고 처음엔 모두 켜짐', q(`$('filter-toggle').getAttribute('aria-expanded') === 'true' && ['hierarchy', 'db-nodes', 'tag-nodes'].every((id) => $(id).offsetParent !== null && $(id).checked)`));
+  // A1: 하위 페이지 선 스위치도 DB 점·태그 점처럼 기억한다(끄면 다시 열어도 꺼짐)
   await page.run(`document.getElementById('hierarchy').click()`);
-  await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy === true)`);
+  await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy === false)`);
   await page.run(`window.__beforeReload = 1; location.reload()`);
   await waitFor(page, `window.__beforeReload === undefined && !!document.querySelector('#graph canvas') && document.getElementById('empty').hidden`);
-  await expect(check, page, '보기 옵션: 하위 페이지 선 스위치를 다시 열어도 기억', `document.getElementById('hierarchy').checked`);
+  await expect(check, page, '보기 옵션: 하위 페이지 선 스위치를 끄면 다시 열어도 기억', `!document.getElementById('hierarchy').checked`);
   await page.run(`document.getElementById('hierarchy').click()`);
-  await page.run(`document.querySelector('.options summary').click()`);
-  await expect(check, page, '보기 옵션: 펼치면 외톨이 숨기기·DB별 색이 보이고 색 그룹은 접혀 있음', q(`['isolated', 'db-colors'].every((id) => $(id).offsetParent !== null) && !document.querySelector('details.groups').open`));
-  // A2: 내보내기는 따로 된 메뉴. 펼치면 보기 메뉴는 닫힌다
-  await page.run(`document.querySelector('.export-menu summary').click()`);
-  await expect(check, page, '내보내기 메뉴: 펼치면 세 버튼이 보이고 보기 메뉴는 닫힘', q(`['export-png', 'export-pages', 'export-links'].every((id) => $(id).offsetParent !== null) && !document.querySelector('details.options:not(.export-menu)').open`));
-  await page.run(`document.querySelector('.export-menu summary').click()`);
-  await page.run(`document.querySelector('.options summary').click()`);
+  await expect(check, page, '필터 패널: 외톨이 숨기기·DB별 색이 보이고 색 그룹은 접혀 있음', q(`['isolated', 'db-colors'].every((id) => $(id).offsetParent !== null) && !document.querySelector('details.groups').open`));
+  // 필터 패널 접기는 기억한다(F-59)
+  await page.run(`document.getElementById('filter-toggle').click()`);
+  await expect(check, page, '필터 패널: 접으면 기억', `chrome.storage.local.get('filterPanelOpen').then((s) => s.filterPanelOpen === false && document.getElementById('isolated').offsetParent === null)`);
+  await page.run(`document.getElementById('filter-toggle').click()`);
+  // 내보내기는 ⚙ 메뉴 안(가끔 쓰는 것)
+  await page.run(`document.getElementById('more-button').click()`);
+  await expect(check, page, '⚙ 메뉴: 누르면 내보내기 세 버튼과 설정 열기가 보임', q(`['export-png', 'export-pages', 'export-links', 'open-settings'].every((id) => $(id).offsetParent !== null)`));
+  await page.shot('more-menu');
+  await page.run(`document.getElementById('more-menu').hidePopover()`);
   await page.shot('view-options');
   await page.run(`document.getElementById('db-colors').click()`);
   const legend = `document.getElementById('db-legend').textContent`;
@@ -203,6 +233,38 @@ export async function filtersAndGroups(browser: Browser, check: Check): Promise<
   await page.run(`document.getElementById('isolated').click()`);
   await expect(check, page, '외톨이 숨기기: 연결 없는 페이지가 목록에서 사라짐', `${zeroRows} === 0 && document.getElementById('list-body').rows.length === ${40 - before}`, `[${zeroRows}, document.getElementById('list-body').rows.length, ${before}]`);
   check('외톨이 숨기기: 점검 데이터에 외톨이가 있었음(점검이 의미 있는지)', before > 0, before);
+}
+
+/** 보기 초기화(F-59): 보기 옵션만 처음 상태로 돌리고, 사용자가 만든 색 그룹은 그대로 둔다. */
+export async function viewReset(browser: Browser, check: Check): Promise<void> {
+  const page = await openGraph(browser);
+  await page.run(`document.getElementById('group-add').click()`);
+  await waitFor(page, `chrome.storage.local.get('colorGroups').then((s) => s.colorGroups?.length === 1)`);
+  await page.run(
+    q(`(() => {
+      for (const id of ['legend-db', 'link-mention', 'link-synced', 'hierarchy', 'db-nodes', 'tag-nodes', 'db-colors', 'tag-colors', 'isolated', 'recent', 'local']) $(id).click();
+      $('local-depth').value = '3'; $('local-depth').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#edited-days [data-value="7"]').click();
+    })()`),
+  );
+  await expect(check, page, '보기 초기화: 바꾸기 전 필터가 켜져 있음', `!document.getElementById('filters-clear').hidden`);
+  await page.run(`document.getElementById('view-reset').click()`);
+  const state = q(`JSON.stringify({
+    pressed: [...document.querySelectorAll('#legend-page, #legend-db, #legend-unreadable, .link-kinds .kind')].every((b) => b.getAttribute('aria-pressed') !== 'false'),
+    on: ['hierarchy', 'db-nodes', 'tag-nodes', 'recent'].filter((id) => $(id).checked).length,
+    off: ['isolated', 'db-colors', 'tag-colors', 'local'].filter((id) => !$(id).checked).length,
+    depth: $('local-depth').value,
+    period: document.querySelector('#edited-days [aria-checked="true"]')?.dataset.value,
+    chip: $('filters-clear').hidden,
+  })`);
+  await expect(check, page, '보기 초기화: 점·선 종류, 레이어, 색, 표시, 주변 단계, 기간이 처음 상태', `${state} === '{"pressed":true,"on":4,"off":4,"depth":"2","period":"","chip":true}'`, state);
+  await expect(
+    check,
+    page,
+    '보기 초기화: 기억하는 레이어 스위치 셋도 켜짐으로 저장, 색 그룹은 그대로, 알림',
+    `chrome.storage.local.get(['showHierarchy', 'showDbNodes', 'showTagNodes', 'colorGroups']).then((s) => s.showHierarchy === true && s.showDbNodes === true && s.showTagNodes === true && s.colorGroups.length === 1 && document.getElementById('live').textContent.startsWith('보기를 처음 상태로'))`,
+  );
+  await page.run(`chrome.storage.local.remove('colorGroups')`);
 }
 
 /** 토큰 보안: 메모리에만 두기(켜고 끄면 옮겨짐)와 토큰만 지우기(연결 지도는 남음)(P2-6). 점검용 가짜 토큰만 쓴다. */

@@ -1,5 +1,5 @@
 // 그래프 색 그룹(F-35~F-37) 점검: 예시 데이터에서 그룹을 만들고, 범례·점 색·패널 글자·지우기를 본다
-import { NO_HSCROLL, q } from './fixtures.ts';
+import { NO_HSCROLL, OPEN_FILTERS, q } from './fixtures.ts';
 import { expect, sleep, waitFor } from './harness.ts';
 import type { Browser, Check } from './harness.ts';
 import { pick } from './graphScenarios.ts';
@@ -19,17 +19,16 @@ const PURPLE = '#7c3aed';
 export async function colorGroups(browser: Browser, check: Check): Promise<void> {
   const page = await browser.open(browser.ext('graph.html?mode=full&demo=1'));
   await waitFor(page, `!!document.querySelector('#graph canvas')`);
-  await page.run(`document.querySelector('details.options').open = true; document.querySelector('details.groups').open = true`);
+  await page.run(`${OPEN_FILTERS}; document.querySelector('details.groups').open = true`);
   await page.run(`document.getElementById('group-add').click()`);
   await page.run(`(() => { const i = document.querySelector('#group-editor input'); i.value = '회의'; i.dispatchEvent(new Event('change')); })()`);
   await expect(check, page, '색 그룹: 제목 글자 그룹의 범례와 개수', `${LEGEND} === '"회의" 포함 2개'`, LEGEND);
   await sleep(600);
   check('색 그룹: 그 점들이 그룹 색(보라)으로 칠해짐', Number(await page.run(pixelsOf(PURPLE))) > 50, await page.run(pixelsOf(PURPLE)));
   await page.shot('color-groups');
-  await page.run(`document.querySelector('details.options').open = false`);
   await pick(page, '11월 1주');
   await expect(check, page, '색 그룹: 고른 페이지 패널에 그룹을 글자로', `document.getElementById('sel-meta').textContent.startsWith('그룹: "회의" 포함 · 마지막 수정: ')`, `document.getElementById('sel-meta').textContent`);
-  await page.run(`document.querySelector('details.options').open = true; document.querySelector('details.groups').open = true`);
+  await page.run(`${OPEN_FILTERS}; document.querySelector('details.groups').open = true`);
   await page.run(`(() => { const s = document.querySelector('#group-editor select[aria-label="그룹 1 조건"]'); s.value = 'parent'; s.dispatchEvent(new Event('change')); })()`);
   await page.run(`(() => { const s = document.querySelector('#group-editor select[aria-label="그룹 1 상위 페이지 아래"]'); s.value = [...s.options].find((o) => o.text === '팀 위키').value; s.dispatchEvent(new Event('change')); })()`);
   await expect(check, page, '색 그룹: 상위 페이지 아래 전부(하위의 하위까지)', `${LEGEND} === '팀 위키 아래 5개'`, LEGEND);
@@ -41,8 +40,9 @@ export async function colorGroups(browser: Browser, check: Check): Promise<void>
 
   const narrow = await browser.open(browser.ext('graph.html?mode=side&demo=1'), { width: 360, height: 800 });
   await waitFor(narrow, `!!document.querySelector('#graph canvas')`);
-  await narrow.run(`(() => { document.querySelector('details.options').open = true; document.querySelector('details.groups').open = true; document.getElementById('group-add').click(); })()`);
-  await expect(check, narrow, '색 그룹: 360px에서 편집 칸이 화면 안(가로 넘침 없음)', `${NO_HSCROLL} && document.querySelector('.options-panel').getBoundingClientRect().right <= 360`, `document.querySelector('.options-panel').getBoundingClientRect().right`);
+  await narrow.run(`(() => { ${OPEN_FILTERS}; document.querySelector('details.groups').open = true; document.getElementById('group-add').click(); })()`);
+  await expect(check, narrow, '색 그룹: 360px에서 편집 칸이 화면 안(가로 넘침 없음)', `${NO_HSCROLL} && document.getElementById('filter-panel').getBoundingClientRect().right <= 360`, `document.getElementById('filter-panel').getBoundingClientRect().right`);
+  await narrow.run(`document.getElementById('group-editor').scrollIntoView()`);
   await narrow.shot('color-groups-360');
 }
 

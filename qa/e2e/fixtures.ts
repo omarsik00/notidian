@@ -1,5 +1,5 @@
 // 점검용 가짜 색인. 확장 페이지 안에서 실행해 IndexedDB와 저장소에 넣는다. 토큰은 자리만 채운 가짜 값이다.
-const PUT_ALL = `
+export const PUT_ALL = `
   const db = await new Promise((done, fail) => { const r = indexedDB.open('notidian'); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
   await new Promise((done, fail) => { const tx = db.transaction(['pages', 'links'], 'readwrite'); for (const p of pages) tx.objectStore('pages').put(p); for (const l of links) tx.objectStore('links').put(l); tx.oncomplete = done; tx.onerror = () => fail(tx.error); });`;
 
@@ -32,6 +32,8 @@ export const SEED_FOLLOW = `(async () => {
 /** id로 요소를 찾는 \`$\`를 쓸 수 있게 감싼다. */
 export const q = (expression: string): string => `(() => { const $ = (id) => document.getElementById(id); return ${expression}; })()`;
 export const PANEL = q(`$('selection').hidden ? null : $('sel-title').textContent + ' / ' + $('in-title').textContent + ' / ' + $('out-title').textContent`);
+/** 필터 패널을 펼친다(좁은 화면은 접힌 채 시작한다, F-59) */
+export const OPEN_FILTERS = `(() => { const t = document.getElementById('filter-toggle'); if (t.getAttribute('aria-expanded') !== 'true') t.click(); })()`;
 export const NO_HSCROLL = 'document.documentElement.scrollWidth <= document.documentElement.clientWidth';
 
 /** 장면 사이에 남은 상태(지금 페이지·진행 상황)를 처음처럼 되돌린다. 장면이 중간에 실패해도 다음 장면이 영향을 받지 않게 한다. */

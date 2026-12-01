@@ -36,17 +36,23 @@ export async function keyboardGraph(browser: Browser, check: Check): Promise<voi
   await demo.close();
 }
 
-// 기간 필터(C2): "보기"의 고친 때로 최근 페이지만, 안내 줄과 "전체 보기"
+// 기간 필터(C2): 위 기간 칩으로 최근 페이지만, "필터 n ✕"로 지우기
 export async function periodFilter(browser: Browser, check: Check): Promise<void> {
   const demo = await browser.open(browser.ext('graph.html?mode=full&demo=1'));
   await waitFor(demo, `!!document.querySelector('#graph canvas')`);
-  const choose = (value: string): string => `(() => { const s = document.getElementById('edited-days'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`;
-  await expect(check, demo, '기간 필터: 처음엔 전체, 안내 줄 없음', `document.getElementById('edited-days').value === '' && document.getElementById('period-banner').hidden`);
-  await demo.run(choose('7'));
-  // 예시 데이터에서 최근 7일 안에 고친 페이지는 4개다(demoData RECENT)
-  await expect(check, demo, '기간 필터: 최근 7일이면 4개만, 안내 줄에 보이는 개수', `!document.getElementById('period-banner').hidden && document.getElementById('period-text').textContent === '최근 7일 안에 고친 페이지만 보는 중 · 보이는 페이지 4개' && document.getElementById('empty').hidden`, `document.getElementById('period-text').textContent`);
-  await demo.run(`document.getElementById('period-clear').click()`);
-  await expect(check, demo, '기간 필터: "전체 보기"로 되돌리고 안내 줄은 사라지며 초점은 그래프로', `document.getElementById('edited-days').value === '' && document.getElementById('period-banner').hidden && document.activeElement.id === 'graph'`);
+  const checked = `document.querySelector('#edited-days [aria-checked="true"]').dataset.value`;
+  const chip = `document.getElementById('filters-clear')`;
+  await expect(check, demo, '기간 필터: 처음엔 전체, 필터 칩 없음', `${checked} === '' && ${chip}.hidden`);
+  await demo.run(`document.querySelector('#edited-days [data-value="7"]').click()`);
+  // 예시 데이터에서 최근 7일 안에 고친 페이지는 4개다(demoData RECENT). 목록 보기로 센다
+  await demo.run(`document.getElementById('view-list').click()`);
+  await expect(check, demo, '기간 필터: 최근 7일이면 4개만, "필터 1" 칩에 이름', `${checked} === '7' && !${chip}.hidden && document.getElementById('filters-count').textContent === '1' && ${chip}.title.startsWith('최근 7일') && document.getElementById('list-body').rows.length === 4`, `[${chip}.title, document.getElementById('list-body').rows.length]`);
+  await demo.run(`document.getElementById('view-graph').click()`);
+  // 방향키로도 고른다(라디오 묶음)
+  await demo.run(`document.querySelector('#edited-days [data-value="7"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
+  await expect(check, demo, '기간 필터: 방향키로 다음 기간(30일)을 고르고 초점도 옮김', `${checked} === '30' && document.activeElement.dataset.value === '30'`);
+  await demo.run(`${chip}.click()`);
+  await expect(check, demo, '필터 칩(G7): 누르면 모두 끄고 칩은 사라지며 초점은 그래프로', `${checked} === '' && ${chip}.hidden && document.activeElement.id === 'graph'`);
   await demo.close();
 }
 
@@ -58,7 +64,6 @@ export async function savedViews(browser: Browser, check: Check): Promise<void> 
   const save = async (name: string): Promise<void> => {
     await page.run(`(() => { ${$('saved-view-name')}.value = ${JSON.stringify(name)}; ${$('saved-view-form')}.requestSubmit(); })()`);
   };
-  await page.run(`document.querySelector('details.options').open = true`);
   await expect(check, page, '보기 저장: 처음엔 저장한 보기가 없다는 안내', `${$('saved-view-list')}.textContent === '아직 저장한 보기가 없어요'`);
   await pick(page, '로드');
   await page.run(`${$('hierarchy')}.click(); ${$('isolated')}.click(); ${$('link-relation')}.click(); ${$('local')}.click()`);
@@ -66,7 +71,7 @@ export async function savedViews(browser: Browser, check: Check): Promise<void> 
   await save('로드맵 주변');
   await waitFor(page, `chrome.storage.local.get('savedViews').then((s) => (s.savedViews ?? []).length === 1)`);
   const stored = (await page.run(`chrome.storage.local.get('savedViews').then((s) => s.savedViews[0])`)) as { name: string; center?: string; controls: Record<string, unknown> };
-  check('보기 저장: 이름·옵션·주변만 중심을 저장', stored.name === '로드맵 주변' && stored.controls.hierarchy === true && stored.controls['link-relation'] === false && typeof stored.center === 'string', stored);
+  check('보기 저장: 이름·옵션·주변만 중심을 저장', stored.name === '로드맵 주변' && stored.controls.hierarchy === false && stored.controls['link-relation'] === false && typeof stored.center === 'string', stored);
   // 모두 되돌리고 선택도 푼 뒤 되살린다
   await page.run(`${$('local')}.click(); ${$('hierarchy')}.click(); ${$('isolated')}.click(); ${$('link-relation')}.click(); ${$('sel-clear')}.click()`);
   await page.run(`document.querySelector('#saved-view-list li button').click()`);
@@ -76,9 +81,9 @@ export async function savedViews(browser: Browser, check: Check): Promise<void> 
   await page.run(`document.querySelector('#saved-view-list li button.quiet').click()`);
   await expect(check, page, '보기 저장: ×로 지우면 목록과 저장소에서 사라지고 초점은 이름 칸', `${$('saved-view-list')}.textContent === '아직 저장한 보기가 없어요' && document.activeElement.id === 'saved-view-name'`);
   await waitFor(page, `chrome.storage.local.get('savedViews').then((s) => (s.savedViews ?? []).length === 0)`);
-  // 다른 점검에 남지 않게 되돌린다(하위 페이지 선은 기억된다)
-  await page.run(`${$('local')}.checked && ${$('local')}.click(); ${$('hierarchy')}.checked && ${$('hierarchy')}.click(); ${$('isolated')}.checked && ${$('isolated')}.click(); ${$('link-relation')}.getAttribute('aria-pressed') === 'false' && ${$('link-relation')}.click()`);
-  await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy !== true)`);
+  // 다른 점검에 남지 않게 되돌린다(하위 페이지 선은 기억된다, 처음 값은 켜짐)
+  await page.run(`${$('local')}.checked && ${$('local')}.click(); !${$('hierarchy')}.checked && ${$('hierarchy')}.click(); ${$('isolated')}.checked && ${$('isolated')}.click(); ${$('link-relation')}.getAttribute('aria-pressed') === 'false' && ${$('link-relation')}.click()`);
+  await waitFor(page, `chrome.storage.local.get('showHierarchy').then((s) => s.showHierarchy !== false)`);
   await page.close();
 }
 
