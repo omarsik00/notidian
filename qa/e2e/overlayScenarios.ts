@@ -89,3 +89,33 @@ export async function paletteAndToolbar(browser: Browser, check: Check): Promise
   await expect(check, narrow, '좁은 폭: 언급 정리 제목이 필터 단추 아래에서 시작', `(([head, panel]) => head >= panel)(${HEAD})`, `JSON.stringify(${HEAD})`);
   narrow.close();
 }
+
+// 새 탭으로 열고, 여는 쪽 창을 건드리지 못하게(noopener) 하는지
+const SAFE_LINK = (id: string): string => `(() => { const a = document.getElementById('${id}'); return !!a && a.target === '_blank' && a.rel.includes('noopener'); })()`;
+
+/** 도움·의견 링크(F-64): 바깥 사이트가 열리므로 누르지 않고 주소·열기 방식만 본다 */
+export async function helpLinks(browser: Browser, check: Check): Promise<void> {
+  const options = await browser.open(browser.ext('options.html'));
+  await waitFor(options, `!!document.getElementById('help-bug')`);
+  const bug = `new URL(document.getElementById('help-bug').href)`;
+  await expect(check, options, '설정 맨 아래: 버그 신고 양식에 확장 버전만 붙음', `${bug}.searchParams.get('template') === 'bug_report.yml' && ${bug}.searchParams.get('version') === chrome.runtime.getManifest().version && [...${bug}.searchParams.keys()].length === 2`, `document.getElementById('help-bug').href`);
+  await expect(check, options, '설정 맨 아래: 기능 제안·소스 코드·후원 링크', `document.getElementById('help-feature').href.endsWith('template=feature_request.yml') && document.getElementById('help-source').href === 'https://github.com/sikomar00/notidian' && document.getElementById('help-donate').href === 'https://buymeacoffee.com/ys_doing1'`);
+  await expect(check, options, '설정 맨 아래: 링크 4개 모두 새 탭·noopener', ['help-bug', 'help-feature', 'help-source', 'help-donate'].map(SAFE_LINK).join(' && '));
+  options.close();
+
+  const page = await browser.open(browser.ext('graph.html?mode=full&demo=1'));
+  await waitFor(page, `!!document.querySelector('#graph canvas')`);
+  await expect(check, page, '⚙ 메뉴: "의견 보내기"가 이슈 양식 고르기로, 새 탭·noopener', `document.getElementById('more-menu').contains(document.getElementById('feedback')) && document.getElementById('feedback').href.endsWith('/issues/new/choose') && ${SAFE_LINK('feedback')}`);
+  // 400px에서 ⚙ 메뉴가 옆으로 넘치지 않는다(긴 항목 이름에 가로 스크롤바가 생기지 않게)
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 400, height: 900, deviceScaleFactor: 1, mobile: false });
+  await page.run(`document.getElementById('more-button').click()`);
+  const menu = `document.getElementById('more-menu')`;
+  await expect(check, page, '⚙ 메뉴: 400px에서 가로로 넘치지 않음', `${menu}.matches(':popover-open') && ${menu}.scrollWidth <= ${menu}.clientWidth`, `[${menu}.scrollWidth, ${menu}.clientWidth]`);
+  await page.run(`${menu}.hidePopover()`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await page.run(OPEN);
+  await waitFor(page, IS_OPEN);
+  await page.type('의견');
+  await expect(check, page, '명령 창: "의견 보내기" 명령', `${FIRST}.startsWith('의견 보내기')`, FIRST);
+  page.close();
+}
