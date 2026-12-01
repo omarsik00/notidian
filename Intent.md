@@ -1,6 +1,28 @@
 # Intent
 
-## 현재 작업: 보기 저장 C3 (2026-12-01)
+## 현재 작업: DB 하위 항목·종속성 (2026-12-01)
+참조: [18](./docs/18-tags-databases.md) "DB 하위 항목·종속성" F-55, [17 선 종류](./docs/17-link-styles.md) F-41·F-44
+
+| 항목 | 내용 |
+|---|---|
+| 문제 | 하위 항목·종속성 relation이 일반 relation처럼 양쪽 이중선이라 상하·막힘 방향이 안 보인다. |
+| 기대 결과 | 속성 이름으로 역할 짐작 + "보기"의 "relation 속성 역할"에서 바꾸기(기억), 하위 항목 선(상위 → 하위 긴 점선)·종속성 선(막는 일 → 막히는 일 가운데 화살촉), 선 종류 켜고 끄기·범례·보기 저장, 다시 읽기 없음. |
+| 영향 범위 | 새 graph/relationRoles.ts·graph-view/relationRolesPanel.ts, types.ts(LinkKind 두 개), linkStyle.ts, filter.ts, visibleGraph.ts, linkDrawing.ts, linkLegend.ts, mentionSnippet.ts, groupNodeControls.ts, savedViewsPanel.ts, indexer.ts(지우기), main.ts(+1줄, 500), demoData.ts, graph.html·graph.css, 단위 시험·화면 점검, 문서(18·CHANGELOG·qa-guide). |
+| 제약 | main.ts 500줄 이하, 새 라이브러리·새 요청 없음, 전체 다시 읽기 없음. |
+| 열린 질문 | 사용자 계정의 실제 속성 이름으로 짐작이 맞는지(사용자). |
+
+## 지난 작업: 태그별 색 (2026-12-01, 완료)
+참조: [18](./docs/18-tags-databases.md) "태그별 색" F-54, [15 색 그룹](./docs/15-color-groups-resurface.md)
+
+| 항목 | 내용 |
+|---|---|
+| 문제 | 태그 점을 켜지 않으면 같은 태그의 페이지가 그래프에서 보이지 않고, Notion에서 고른 태그 색을 쓰지 않는다. |
+| 기대 결과 | "보기"의 "태그별로 색 나누기": 첫 태그의 Notion 색으로 점·태그 점 칠하기(default 제외), 범례 줄 "#값 N개" 많은 순 6개 + 그 밖, 색 그룹이 먼저, 색 없는 옛 데이터면 다시 만들기 안내, 보기 저장에 포함. |
+| 영향 범위 | graph/types.ts(NotionColor)·tags.ts(tagColorsOf), notion/pageMapping.ts(색 저장), palette.ts(notion 9색), colorsController.ts, demoData.ts, savedViewsPanel.ts, graph.html, 단위 시험·화면 점검, 문서(18·CHANGELOG·qa-guide). |
+| 제약 | main.ts 500줄 이하(바꾸지 않음), 새 라이브러리·새 요청 없음, 전체 다시 읽기 없음(검색 단계에서 채움). |
+| 열린 질문 | 실제 Notion 색으로 눈 확인(사용자, 다시 만들기 한 번 필요). 다음: DB 하위 항목·종속성 선. |
+
+## 지난 작업: 보기 저장 C3 (2026-12-01, 완료)
 참조: [19](./docs/19-keyboard-period.md) C3, [15 색 그룹](./docs/15-color-groups-resurface.md)
 
 | 항목 | 내용 |
