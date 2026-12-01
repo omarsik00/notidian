@@ -2,7 +2,9 @@
 
 노션 페이지들이 서로 어떻게 이어져 있는지 **연결 그래프**로 보여 주는 Chrome 확장이에요. 옵시디언의 그래프·백링크를 노션에서 쓰고 싶어서 만들었어요.
 
-> 아직 개인용 단계예요. 크롬 웹스토어에는 올리지 않았고, 압축을 푼 확장으로 직접 올려 써요.
+**[크롬 웹스토어에서 설치](https://chromewebstore.google.com/detail/notidian/kgaoohggnoilgplbkddjajanabgplkfl)** · 버그나 제안은 [GitHub Issues](https://github.com/sikomar00/notidian/issues)에 남겨 주세요.
+
+> 웹스토어에 올린 것은 0.1.0이에요. 그 뒤에 만든 기능(선 종류별 모양, 태그 점, DB 점, 범례 등)은 [CHANGELOG의 '다음 버전'](CHANGELOG.md)에 있고, 다음 업데이트 전까지는 아래 "소스에서 빌드"로 써 볼 수 있어요.
 
 <img src="public/icons/icon-128.png" width="64" alt="Notidian 아이콘: 파란 점 셋과 주황 네모 하나를 선으로 이어 N자를 그린 모양">
 
@@ -32,6 +34,12 @@
 - 토큰은 설정 화면에서 직접 넣고, "토큰 지우기"로 지우거나 "브라우저를 닫으면 토큰 지우기"로 디스크에 남기지 않을 수 있어요.
 
 ## 설치
+
+### 웹스토어에서 설치
+
+[크롬 웹스토어](https://chromewebstore.google.com/detail/notidian/kgaoohggnoilgplbkddjajanabgplkfl)에서 "Chrome에 추가"를 누르고, 확장 아이콘을 오른쪽 클릭해 "옵션"으로 설정 화면을 열어요. 그다음은 아래 "소스에서 빌드"의 3·4단계(노션 연결 만들기, 연결 지도 만들기)와 같아요.
+
+### 소스에서 빌드
 
 필요한 것: Node.js 24 이상, Chrome 116 이상(Edge·Whale에서도 자동 화면 점검을 통과했어요. 옆 패널은 브라우저마다 다를 수 있어요)
 
