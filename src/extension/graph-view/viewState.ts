@@ -26,12 +26,20 @@ export interface ViewState {
   /** 지금 그린 선(force-graph가 끝을 점 객체로 바꾼 사본)과 마우스를 올린 선 */
   links: GraphLink[];
   hoverLink: GraphLink | null;
+  /** 최근 7일 안에 고친 점(F-46). 표시를 끄면 비어 있다 */
+  recentIds: Set<string>;
+  showRecent: boolean;
 }
 
 // 강조 테두리가 점 밖으로 나오는 만큼
 export const FOCUS_RING = 3;
 
-export const radiusOf = (node: GraphNode): number => 4 + Math.sqrt(node.degree) * 2;
+// 태그 점은 달린 페이지 수로 크기를 정하되, 큰 태그가 화면을 덮지 않게 페이지 점보다 천천히 커진다. DB 점(F-52)은 항목보다 크게 시작한다
+export function radiusOf(node: GraphNode): number {
+  if (node.kind === 'tag') return 3 + Math.sqrt(node.members ?? 0) * 1.4;
+  if (node.kind === 'database') return 8 + Math.sqrt(node.members ?? 0) * 1.6;
+  return 4 + Math.sqrt(node.degree) * 2;
+}
 export const idOf = (end: unknown): string => (typeof end === 'object' && end !== null ? (end as { id: string }).id : String(end));
 
 export function isRelated(state: ViewState, id: string): boolean {

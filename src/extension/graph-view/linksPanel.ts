@@ -51,3 +51,24 @@ export function renderLinks(linked: LinkedPages | undefined, onPick: (id: string
   fill(byId('sel-in'), linked.incoming, (node) => pageItem(node, onPick, evidenceOf(node.id, 'in')));
   fill(byId('sel-out'), linked.outgoing, (node) => pageItem(node, onPick, evidenceOf(node.id, 'out')));
 }
+
+/** 태그·DB 점을 골랐을 때 패널에 보일 것: 제목(예: "이 태그를 단 페이지"), 달린 페이지, Notion에서 열 수 있는지(DB 주소를 알 때) */
+export interface GroupPanel {
+  heading: string;
+  members: readonly GraphNode[];
+  canOpen: boolean;
+}
+
+/**
+ * 태그·DB 점을 골랐을 때(F-50·F-52): 받은·보낸 연결·경로 칸 대신 거기 달린 페이지 목록을 보인다. 페이지를 고르면(`undefined`) 되돌린다.
+ * 연결 안 된 언급 칸은 언급 패널이 대상이 없으면 스스로 숨긴다.
+ */
+export function renderMembers(group: GroupPanel | undefined, onPick: (id: string) => void): void {
+  const isGroup = group !== undefined;
+  byId('members').hidden = !isGroup;
+  for (const id of ['sel-in-box', 'sel-out-box', 'path']) byId(id).hidden = isGroup;
+  byId('sel-open').hidden = isGroup && !group.canOpen;
+  byId('members-title').textContent = isGroup ? `${group.heading} ${group.members.length}개` : '';
+  if (isGroup) fill(byId('sel-members'), group.members, (node) => pageItem(node, onPick, undefined));
+  else byId('sel-members').replaceChildren();
+}

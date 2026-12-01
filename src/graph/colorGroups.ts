@@ -1,10 +1,13 @@
+import { hasTag } from './tags.ts';
+import type { TagChoice } from './tags.ts';
 import type { PageRecord } from './types.ts';
 
-/** 색 그룹 조건(F-35): 제목에 든 글자, 소속 DB, 상위 페이지(그 아래 전부). */
+/** 색 그룹 조건(F-35): 제목에 든 글자, 소속 DB, 상위 페이지(그 아래 전부), 태그(F-51, 처음 본 철자). */
 export type GroupRule =
   | { kind: 'title'; value: string }
   | { kind: 'database'; value: string }
-  | { kind: 'parent'; value: string };
+  | { kind: 'parent'; value: string }
+  | { kind: 'tag'; value: string };
 
 export interface ColorGroup {
   rule: GroupRule;
@@ -27,9 +30,10 @@ function ancestorsOf(id: string, parentOf: ReadonlyMap<string, string>): Set<str
   return found;
 }
 
-function matches(rule: GroupRule, page: PageRecord, ancestors: () => Set<string>): boolean {
+function matches(rule: GroupRule, page: PageRecord, ancestors: () => Set<string>, choice: TagChoice): boolean {
   if (rule.kind === 'title') return rule.value.trim() !== '' && fold(page.title).includes(fold(rule.value));
   if (rule.kind === 'database') return page.databaseId === rule.value;
+  if (rule.kind === 'tag') return rule.value.trim() !== '' && hasTag(page, rule.value, choice);
   return ancestors().has(rule.value);
 }
 
@@ -37,7 +41,7 @@ function matches(rule: GroupRule, page: PageRecord, ancestors: () => Set<string>
  * 페이지마다 속한 그룹 번호(목록에서 위에 있는 그룹이 먼저, F-36). 어느 그룹에도 안 걸리면 없다.
  * 읽을 수 없는 페이지는 제목·위치를 몰라 칠하지 않는다. 데이터가 바뀔 때 한 번만 부른다(그릴 때마다 부르지 않는다).
  */
-export function assignGroups(pages: readonly PageRecord[], groups: readonly ColorGroup[]): Map<string, number> {
+export function assignGroups(pages: readonly PageRecord[], groups: readonly ColorGroup[], choice: TagChoice = {}): Map<string, number> {
   const assigned = new Map<string, number>();
   if (groups.length === 0) return assigned;
   const parentOf = new Map(pages.flatMap((page) => (page.parentPageId ? [[page.id, page.parentPageId] as const] : [])));
@@ -45,16 +49,17 @@ export function assignGroups(pages: readonly PageRecord[], groups: readonly Colo
     if (page.status === 'unreadable') continue;
     let ancestors: Set<string> | undefined;
     const lazyAncestors = (): Set<string> => (ancestors ??= ancestorsOf(page.id, parentOf));
-    const index = groups.findIndex((group) => matches(group.rule, page, lazyAncestors));
+    const index = groups.findIndex((group) => matches(group.rule, page, lazyAncestors, choice));
     if (index !== -1) assigned.set(page.id, index);
   }
   return assigned;
 }
 
-/** 그룹 이름(범례·패널): 제목 글자는 "회의" 포함, DB는 그 이름, 상위 페이지는 "프로젝트 A 아래". */
+/** 그룹 이름(범례·패널): 제목 글자는 "회의" 포함, DB는 그 이름, 상위 페이지는 "프로젝트 A 아래", 태그는 "#회의". */
 export function groupLabel(rule: GroupRule, names: { database: (id: string) => string; page: (id: string) => string }): string {
   if (rule.kind === 'title') return `"${rule.value.trim()}" 포함`;
   if (rule.kind === 'database') return names.database(rule.value);
+  if (rule.kind === 'tag') return `#${rule.value.trim()}`;
   return `${names.page(rule.value)} 아래`;
 }
 
@@ -68,7 +73,7 @@ export function parseGroups(value: unknown): ColorGroup[] {
         Number.isInteger((group as ColorGroup | undefined)?.color) &&
         ((group as ColorGroup).color >= 0 && (group as ColorGroup).color < MAX_GROUPS) &&
         typeof rule?.value === 'string' &&
-        (rule.kind === 'title' || rule.kind === 'database' || rule.kind === 'parent')
+        (rule.kind === 'title' || rule.kind === 'database' || rule.kind === 'parent' || rule.kind === 'tag')
       );
     })
     .slice(0, MAX_GROUPS);

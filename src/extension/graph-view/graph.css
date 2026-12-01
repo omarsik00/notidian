@@ -1,6 +1,6 @@
 /* 그래프 화면만의 모양. 공통 값·버튼은 ../ui.css(먼저 읽힌다). main.ts가 둘을 차례로 불러 빌드에서도 순서가 같다 */
 /* 그래프 점 색(팔레트와 같은 값). 범례 견본에 쓴다 */
-:root { --page: #2563eb; --db: #c2410c; --unreadable: #6b7280; }
+:root { --page: #2563eb; --db: #c2410c; --unreadable: #6b7280; --recent: #37352f; }
 html, body { height: 100%; }
 body { display: flex; flex-direction: column; }
 header { padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
@@ -28,36 +28,111 @@ header { padding: 8px 12px; border-bottom: 1px solid var(--border); background: 
 /* 숨긴 칩: 글자는 4.5:1을 지키는 보조색에 줄긋기, 테두리는 점선, 견본만 흐리게 */
 .legend button.kind[aria-pressed='false'] { color: var(--muted); text-decoration: line-through; border-style: dashed; border-color: var(--border-strong); }
 .legend button.kind[aria-pressed='false'] .swatch { opacity: 0.35; }
+/* 더 보기 스위치(하위 페이지 선·DB 점·태그 점): 범례 칩과 같은 크기의 알약 모양 체크 상자. 켜면 눌린 바탕 */
+.show-more { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.legend label.chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 2px 10px 2px 6px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; box-sizing: border-box; }
+.legend label.chip:hover { background: var(--hover); }
+.legend label.chip:has(input:checked) { background: var(--pressed); border-color: var(--border-strong); }
+.legend label.chip input { margin: 0; }
 .swatch { display: inline-block; width: 10px; height: 10px; flex: none; }
 .swatch.page { background: var(--page); border-radius: 50%; }
 .swatch.db { background: var(--db); border-radius: 2px; }
+.link-kinds { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.link-kinds .hint { white-space: normal; max-width: 18em; }
+.line-swatch { width: 24px; height: 10px; flex: none; stroke: currentColor; fill: currentColor; }
+.line-swatch line { stroke-width: 2; }
+.line-swatch.double line { stroke-width: 1; }
+.line-swatch.dotted line { stroke-dasharray: 0.1 4; stroke-linecap: round; stroke-width: 2.4; }
+.line-swatch text { font: 700 8px system-ui, sans-serif; stroke: none; }
+.legend button.kind[aria-pressed='false'] .line-swatch { opacity: 0.35; }
+.swatch.recent { width: 7px; height: 7px; margin: 0 2px; background: var(--recent); border-radius: 50%; }
+.swatch.database { width: 10px; height: 10px; margin: 0 2px; background: var(--db); border-radius: 3px; }
+.swatch.tag { width: 8px; height: 8px; margin: 0 2px; background: var(--tag); transform: rotate(45deg); }
+.tag-nodes { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.tag-nodes .hint { white-space: normal; max-width: 18em; }
+#tag-prop-list { margin: 0; padding: 0; list-style: none; max-height: 9em; overflow-y: auto; }
 .swatch.unreadable { width: 6px; height: 6px; border: 2px dashed var(--unreadable); border-radius: 50%; }
-/* 보기·내보내기: 펼치면 아래로 겹쳐 뜨는 작은 판이라 도구줄 높이를 늘리지 않는다 */
+/* 보기·내보내기 메뉴: 펼치면 아래로 겹쳐 뜨는 작은 판이라 도구줄 높이를 늘리지 않는다 */
 .options { position: relative; }
-.options summary { list-style: none; }
-.options summary::-webkit-details-marker { display: none; }
-.options summary .chevron { transition: rotate 0.15s; }
-.options[open] summary .chevron { rotate: 180deg; }
-.options[open] summary { background: var(--hover); }
+.options > summary { list-style: none; }
+.options > summary::-webkit-details-marker { display: none; }
+/* 메뉴 자기 제목에만(안쪽 "색 그룹" 접는 칸 제목은 따로 열림 상태를 보인다) */
+.options > summary .chevron { transition: rotate 0.15s; }
+.options[open] > summary .chevron { rotate: 180deg; }
+.options[open] > summary { background: var(--hover); }
 .options-panel { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: 8px; min-width: 15em; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); white-space: nowrap; }
 .panel-title { font-size: 12px; font-weight: 600; color: var(--muted); }
-.export { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.export { display: flex; flex-direction: column; gap: 6px; }
+/* 색 그룹: 보기 메뉴 안에서 접고 펴는 칸 */
+.groups summary { display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; }
+.groups summary::-webkit-details-marker { display: none; }
+.groups summary .chevron { transition: rotate 0.15s; }
+.groups[open] summary .chevron { rotate: 180deg; }
+.groups[open] > :not(summary) { display: block; margin-top: 6px; }
+/* 좁은 화면에서 내보내기 판이 오른쪽 밖으로 나가지 않게 너비를 화면 안으로 */
+.export-menu .options-panel { left: auto; right: 0; min-width: 0; width: min(20em, calc(100vw - 24px)); white-space: normal; }
 .export .hint { max-width: 20em; white-space: normal; }
 .local { display: inline-flex; align-items: center; gap: 6px; }
 .local select { min-height: 26px; }
 .legend-db { gap: 12px; font-size: 12px; color: var(--muted); }
 .legend-db > span { display: inline-flex; align-items: center; gap: 6px; }
+.period { display: flex; align-items: center; gap: 8px; }
+/* 저장한 보기(C3): 이름 단추와 ×, 그 아래 이름 칸과 저장 단추 */
+.saved-views { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+#saved-view-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 7.5em; overflow-y: auto; }
+#saved-view-list li { display: inline-flex; align-items: center; }
+#saved-view-list li.hint { white-space: normal; }
+#saved-view-list button { min-height: 26px; padding: 2px 10px; }
+#saved-view-list li > button:first-child { border-radius: 999px 0 0 999px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#saved-view-list li > button.quiet { min-width: 26px; padding: 2px 6px; border-radius: 0 999px 999px 0; margin-left: -1px; }
+.saved-view-form { display: flex; gap: 6px; }
+.saved-view-form input { flex: 1; min-width: 0; }
+.period-banner { margin: 0 0 6px; }
+.period-banner button { min-height: 24px; padding: 1px 8px; font-size: 12px; color: var(--text); }
 .demo { padding: 6px 10px; background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
 #status-row { font-size: 12px; color: var(--muted); }
 #status-row button { font-size: 13px; color: var(--text); }
 /* 알림 칸은 비어 있어도 감추지 않는다(감추면 화면 읽기 프로그램이 첫 알림을 놓친다). 글이 있을 때만 상자 모양 */
 #notice:not(:empty) { margin-top: 6px; padding: 6px 10px; font-size: 13px; background: var(--surface); border-radius: var(--radius); }
+/* 선택 패널의 안내 상자(읽을 수 없는 페이지 등) */
+.callout { margin: 0 0 8px; padding: 6px 10px; font-size: 13px; line-height: 1.5; background: var(--surface); border-radius: var(--radius); }
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 main { flex: 1; min-height: 0; min-width: 0; position: relative; }
 #graph-area, #list-view, #cleanup-view { position: absolute; inset: 0; }
+/* 범례 카드 높이를 그래프 영역에 맞추려고 크기 기준으로 둔다(100cqh) */
+#graph-area { container-type: size; }
 #graph { position: absolute; inset: 0; overflow: hidden; }
+/* 키보드로 그래프에 들어왔을 때만 테두리(마우스로 누를 때는 그리지 않는다) */
+#graph:focus { outline: none; }
+#graph:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: var(--shadow); }
 .zoom button { justify-content: center; min-width: 36px; min-height: 36px; padding: 0; border-color: transparent; }
+/* 범례 카드(B1): 확대 버튼의 맞은편(왼쪽 아래). 펼치면 판이 단추 위로 뜬다 */
+.legend-card { position: absolute; left: 12px; bottom: 12px; }
+/* 빈 화면 안내가 그래프 자리를 덮을 때는 범례도 감춘다(눌리지 않는 단추로 남지 않게) */
+#graph-area:has(#empty:not([hidden])) .legend-card { display: none; }
+.legend-card > summary { list-style: none; background: var(--bg); box-shadow: var(--shadow); }
+.legend-card > summary::-webkit-details-marker { display: none; }
+.legend-card > summary .chevron { rotate: 180deg; transition: rotate 0.15s; }
+.legend-card[open] > summary .chevron { rotate: 0deg; }
+.legend-card-body { position: absolute; z-index: 15; left: 0; bottom: calc(100% + 6px); width: max-content; max-width: min(22em, calc(100vw - 24px)); max-height: max(8em, calc(100cqh - 70px)); overflow: auto; padding: 10px 12px; font-size: 13px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); box-sizing: border-box; }
+.legend-card-body h2 { display: block; margin: 0 0 4px; }
+.legend-card-body ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.legend-card-body li { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+/* 넓은 그래프 영역에서는 점·선을 두 칸으로 나란히(카드가 세로로 길어지지 않게) */
+@container (min-width: 560px) {
+  .legend-card-body { display: grid; grid-template-columns: max-content max-content; column-gap: 24px; max-width: calc(100cqw - 24px); }
+  .legend-card-body li { white-space: nowrap; }
+  .legend-card-body .hint { grid-column: 1 / -1; width: 0; min-width: 100%; }
+}
+.legend-card-body .mark { display: inline-flex; justify-content: center; width: 24px; flex: none; }
+.legend-card-body .hint { margin: 0; }
+/* 꺼진·숨긴 것: 견본만 흐리게 하고 글자는 보조색(4.5:1)에 "꺼짐"·"숨김"을 붙여 색에 기대지 않는다 */
+.legend-card-body li.off { color: var(--muted); }
+.legend-card-body li.off .mark { opacity: 0.35; }
+.legend-card-body .state:not(:empty) { margin-left: auto; padding-left: 8px; font-size: 12px; }
+.line-swatch.dashed line { stroke-dasharray: 4 3; stroke-width: 1; }
+.line-swatch.thin line { stroke-width: 0.8; }
 #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 16px; text-align: center; }
 #empty p { max-width: 28em; margin: 0; color: var(--muted); }
 #empty .row { justify-content: center; }
@@ -108,6 +183,15 @@ td button { min-height: 24px; padding: 1px 8px; font-size: 12px; }
   .segmented button { padding: 2px 8px; }
   .legend { font-size: 13px; }
   .legend button.kind { padding: 2px 8px; }
+  .legend label.chip { padding: 2px 8px 2px 5px; }
+  /* 도구줄 스위치 줄이 늘어 한 줄이 더 생겨서, 범례·스위치 칩을 조금 낮춰 360px 도구줄을 210px 안에 둔다(24px는 누르기 최소 크기) */
+  .legend button.kind, .legend label.chip { min-height: 24px; padding-top: 1px; padding-bottom: 1px; }
+  .row { margin-bottom: 3px; }
+  /* 메뉴 버튼은 칩과 같은 줄에 놓일 수 있어 높이를 맞추고, 펼친 판은 버튼 위치와 상관없이 화면 폭 안에 둔다 */
+  .legend .options > summary { min-height: 24px; padding-top: 1px; padding-bottom: 1px; }
+  .row.legend { position: relative; }
+  .options { position: static; }
+  .options-panel, .export-menu .options-panel { left: 0; right: 0; width: auto; min-width: 0; white-space: normal; }
 }
 /* 연결 근거(F-28·F-29): 받은·보낸 연결 줄 아래 작은 글씨. 경로 찾기 결과도 같은 모양 */
 .evidence { display: block; padding: 0 6px 4px; font-size: 12px; color: var(--muted); }
@@ -126,7 +210,7 @@ td button { min-height: 24px; padding: 1px 8px; font-size: 12px; }
 .link-tooltip .evidence { padding: 0; }
 
 /* 색 그룹 편집(F-35): 줄마다 색·조건·값·위로·아래로·지우기. 좁은 화면에서는 줄 안에서 접힌다 */
-.groups { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); white-space: normal; }
+.groups { padding-top: 8px; border-top: 1px solid var(--border); white-space: normal; }
 .groups .hint { max-width: 22em; }
 #group-editor { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 /* 한 줄: [색 견본][색][조건] / 둘째 줄: [값][↑][↓][×] */

@@ -1,3 +1,4 @@
+import { displayTitle } from '../../graph/pageLook.ts';
 import type { NodeRow } from '../../graph/rows.ts';
 import { searchTitles } from '../../graph/searchTitles.ts';
 
@@ -20,7 +21,7 @@ function rowElement(row: NodeRow, onOpen: (id: string) => void): HTMLTableRowEle
   tr.dataset.id = row.id;
   const name = document.createElement('th');
   name.scope = 'row';
-  name.textContent = row.title;
+  name.textContent = displayTitle(row);
   const action = document.createElement('td');
   const button = document.createElement('button');
   button.type = 'button';

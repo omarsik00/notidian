@@ -1,4 +1,5 @@
 import { neighborMap } from './neighbors.ts';
+import { isStructural } from './structural.ts';
 import type { GraphData } from './types.ts';
 
 /** 경로 찾기에서 보는 최대 단계 수(F-31). 이보다 멀면 "이어지는 길이 없다"로 본다 */
@@ -9,7 +10,7 @@ export const MAX_PATH_STEPS = 6;
  * `maxSteps`(기본 6) 단계 안에 없으면 null. 같은 페이지면 [그 페이지].
  */
 export function shortestPath(data: GraphData, { from, to, maxSteps = MAX_PATH_STEPS }: { from: string; to: string; maxSteps?: number }): string[] | null {
-  const neighbors = neighborMap(data.links.filter((link) => !link.hierarchy));
+  const neighbors = neighborMap(data.links.filter((link) => !isStructural(link)));
   const previous = new Map<string, string | null>([[from, null]]);
   let frontier = [from];
   for (let step = 0; step < maxSteps && !previous.has(to); step += 1) {

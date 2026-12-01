@@ -1,4 +1,5 @@
 import type { NodeRow } from './rows.ts';
+import { isGroupNode } from './structural.ts';
 import type { GraphData, PageRecord } from './types.ts';
 
 // 엑셀이 수식으로 실행할 수 있는 시작 글자(전각 ＝＋－＠ 포함). 제목이 이걸로 시작하면 앞에 '를 붙여 글자로만 다루게 한다
@@ -46,7 +47,10 @@ export function pagesCsv(rows: readonly NodeRow[], { pages, databaseNames, urlOf
 export function linksCsv(data: GraphData): string {
   const title = new Map(data.nodes.map((node) => [node.id, node.title]));
   const row = (from: string, to: string, relation: string): string[] => [title.get(from) ?? '', title.get(to) ?? '', relation, from, to];
+  // 태그·DB 점에 닿는 선(소속 선, DB → 상위 페이지)은 페이지 사이 관계가 아니라 넣지 않는다(F-48·F-52)
+  const groups = new Set(data.nodes.filter(isGroupNode).map((node) => node.id));
   const rows = data.links.flatMap((link) => {
+    if (link.member || groups.has(link.source) || groups.has(link.target)) return [];
     if (link.hierarchy) return [row(link.source, link.target, '상위→하위')];
     const forward = row(link.source, link.target, '가리킴');
     return link.bidirectional ? [forward, row(link.target, link.source, '가리킴')] : [forward];

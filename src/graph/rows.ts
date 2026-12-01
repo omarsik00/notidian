@@ -1,10 +1,12 @@
-import type { GraphData, GraphNode, PageKind } from './types.ts';
+import { isStructural } from './structural.ts';
+import type { GraphData, GraphNode, NodeKind } from './types.ts';
 
 /** 목록 보기와 선택 막대에 쓰는 한 줄. 받은 연결 = 이 페이지를 가리키는 페이지 수, 보낸 연결 = 이 페이지가 가리키는 페이지 수. */
 export interface NodeRow {
   id: string;
   title: string;
-  kind: PageKind;
+  icon?: string;
+  kind: NodeKind;
   unreadable: boolean;
   received: number;
   sent: number;
@@ -15,7 +17,7 @@ interface Neighbors {
   outgoing: Set<string>;
 }
 
-/** 점마다 받은·보낸 연결 상대. 하위 페이지 선은 연결이 아니라 빼고, 양쪽으로 이어진 선은 양쪽에 넣는다. 목록 행과 연결 패널이 같은 규칙을 쓴다. */
+/** 점마다 받은·보낸 연결 상대. 하위 페이지 선·태그 소속 선은 연결이 아니라 빼고, 양쪽으로 이어진 선은 양쪽에 넣는다. 목록 행과 연결 패널이 같은 규칙을 쓴다. */
 function neighborsOf(data: GraphData): Map<string, Neighbors> {
   const map = new Map<string, Neighbors>(data.nodes.map((node) => [node.id, { incoming: new Set(), outgoing: new Set() }]));
   const add = (from: string, to: string): void => {
@@ -23,7 +25,7 @@ function neighborsOf(data: GraphData): Map<string, Neighbors> {
     map.get(to)?.incoming.add(from);
   };
   for (const link of data.links) {
-    if (link.hierarchy) continue;
+    if (isStructural(link)) continue;
     add(link.source, link.target);
     if (link.bidirectional) add(link.target, link.source);
   }
@@ -37,6 +39,7 @@ export function buildRows(data: GraphData): NodeRow[] {
     .map((node) => ({
       id: node.id,
       title: node.title,
+      ...(node.icon ? { icon: node.icon } : {}),
       kind: node.kind,
       unreadable: node.unreadable,
       received: neighbors.get(node.id)?.incoming.size ?? 0,

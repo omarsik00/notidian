@@ -4,15 +4,28 @@ import { localSubgraph, SHOW_ALL } from '../../graph/filter.ts';
 import type { KindFilter } from '../../graph/filter.ts';
 import { demoData } from '../../graph/demoData.ts';
 import { linkedPages } from '../../graph/rows.ts';
+import { withSyncedLinks } from '../../graph/syncedLinks.ts';
+import { databaseIdOf } from '../../graph/databases.ts';
+import { isGroupNode } from '../../graph/structural.ts';
+import { membersOf, tagPropertiesOf } from '../../graph/tags.ts';
+import { unreadableHelp } from '../options/view.ts';
 import { visibleGraph } from '../../graph/visibleGraph.ts';
 import type { NodeRow } from '../../graph/rows.ts';
-import type { GraphData, LinkEvidence, PageRecord, RawLink } from '../../graph/types.ts';
-import { pageUrl } from '../../notion/urlToPageId.ts';
+import type { GraphData, GraphNode, LinkEvidence, PageRecord, RawLink } from '../../graph/types.ts';
+import { pageUrl, urlToPageId } from '../../notion/urlToPageId.ts';
+import { UNNAMED_DATABASE } from '../background/databaseNames.ts';
 import { openIdbStore } from '../background/idbStore.ts';
 import { byId } from '../dom.ts';
 import { isViewMode } from '../messages.ts';
 import type { Message, ViewMode } from '../messages.ts';
-import { renderLinks } from './linksPanel.ts';
+import { setupLinkLegend } from './linkLegend.ts';
+import { setupLegendCard } from './legendCard.ts';
+import { setupKeyNav } from './keyNav.ts';
+import { setupPeriodFilter } from './periodFilter.ts';
+import { renderEmptyState } from './emptyState.ts';
+import { setupSavedViews } from './savedViewsPanel.ts';
+import { renderLinks, renderMembers } from './linksPanel.ts';
+import { setupGroupNodeControls } from './groupNodeControls.ts';
 import { createMentionsController } from './mentionsController.ts';
 import { createPathPanel } from './pathPanel.ts';
 import { createLinkTooltip } from './linkTooltip.ts';
@@ -48,15 +61,16 @@ const store = openIdbStore();
 const container = byId('graph');
 const hierarchyBox = byId<HTMLInputElement>('hierarchy');
 const isolatedBox = byId<HTMLInputElement>('isolated');
+const recentBox = byId<HTMLInputElement>('recent');
 const localBox = byId<HTMLInputElement>('local');
 const localDepth = byId<HTMLSelectElement>('local-depth');
 const notice = byId('notice');
-const EMPTY_TEXT = '아직 그릴 연결이 없어요. 설정에서 토큰을 넣고 "연결 지도 만들기"를 눌러 주세요.';
-const FILTERED_TEXT = '모든 종류를 숨겼어요. 위의 점 종류 버튼을 눌러 다시 보이게 하세요.';
 
 let view: GraphView | undefined;
 let rawPages: PageRecord[] = [];
 let rawLinks: RawLink[] = [];
+// 저장된 연결 그대로(동기화 블록 연결 없음). 연결 안 된 언급은 "글자로 이은 연결"만 연결로 본다
+let storeLinks: RawLink[] = [];
 let hidden: KindFilter = SHOW_ALL;
 // fullGraph = 필터만 적용한 전체(검색·목록·받은·보낸 연결의 기준), lastGraph = 실제로 그리는 것(주변만 보기면 일부)
 let fullGraph: GraphData = { nodes: [], links: [] };
@@ -80,14 +94,19 @@ function openById(id: string): void {
     notice.textContent = '예시 페이지라 Notion에서 열 수 없어요. "내 연결 지도로 돌아가기"를 누르면 내 페이지를 볼 수 있어요.';
     return;
   }
-  void openPage(mode, pageUrl(id, pagesById.get(id)?.url)).catch((error: unknown) => {
+  const url = databaseIdOf(id) ? databaseUrl(id) : pageUrl(id, pagesById.get(id)?.url);
+  if (!url) return;
+  void openPage(mode, url).catch((error: unknown) => {
     notice.textContent = `페이지를 열지 못했어요: ${error instanceof Error ? error.message : String(error)}`;
   });
 }
 
-// 키보드 사용자가 검색으로 고른 페이지를 열 수 있게 선택 막대를 보여 주고 "Notion에서 열기"로 초점을 옮긴다(WCAG 2.1.1)
-function select(id: string | null): void {
+// 키보드 사용자가 검색으로 고른 페이지를 열 수 있게 선택 막대를 보여 주고 "Notion에서 열기"로 초점을 옮긴다(WCAG 2.1.1).
+// byKeys: 방향키·저장한 보기에서 고를 때는 초점을 두고 배율도 그대로. 그래프에 있는 페이지를 골랐으면 true
+function select(id: string | null, byKeys = false): boolean {
   // 사용자가 직접 고르거나 풀면, 나중에 색인된 지금 페이지가 그 선택을 덮어쓰지 않게 한다
+  // 방향키·저장한 보기는 그래프에 있는 페이지만 고른다(없으면 지금 선택을 그대로 둔다)
+  if (byKeys && id !== null && !rowsById.has(id)) return false;
   pickCurrent = false;
   selectedId = id;
   renderSelection();
@@ -98,23 +117,41 @@ function select(id: string | null): void {
     refreshView();
   } else if (picked) {
     autoFit = false;
-    view?.focusNode(id);
+    view?.focusNode(id, byKeys ? 'pan' : true);
   } else if (view) applyFocus(view);
-  if (picked) byId('sel-open').focus();
+  // 태그 점은 "Notion에서 열기"가 없어 그 태그의 첫 페이지 버튼으로 옮긴다
+  if (picked && !byKeys) (byId('sel-open').hidden ? (byId('sel-members').querySelector<HTMLElement>('button') ?? byId('sel-clear')) : byId('sel-open')).focus();
+  return picked;
 }
 
+// 점 누르기(Enter도 같다): 태그·DB·읽을 수 없는 점은 패널로 이유·목록을 보여 주고, 페이지는 Notion에서 연다
+const activate = (node: GraphNode): unknown => (isGroupNode(node) || node.unreadable ? select(node.id) : openById(node.id));
+setupKeyNav(container, { graph: () => lastGraph, view: () => view, selected: () => selectedId, current: () => focusId, select: (id) => select(id, true), activate });
+setupSavedViews({ demo, notice, selected: () => selectedId, select: (id) => select(id, true) });
 const localCenter = (): string | null => (localBox.checked && selectedId !== null && rowsById.has(selectedId) ? selectedId : null);
 
 // 연결 안 된 언급(S2-7)·언급 정리(S2-8): 예시 모드는 가짜 본문, 아니면 저장된 본문 글자
-// 연결 근거(F-28): `from\u0000to` → 근거. 저장된 지도를 다시 읽을 때 새로 만든다
+// 연결 근거(F-28): `from\u0000to` → 근거. 그래프를 다시 만들 때(선 종류 거르기 반영) 새로 만든다
 let evidenceByKey = new Map<string, LinkEvidence | undefined>();
 const evidenceOf = (from: string, to: string): LinkEvidence | undefined => evidenceByKey.get(`${from}\u0000${to}`);
 function setData(pages: PageRecord[], links: RawLink[]): void {
   rawPages = pages;
   pagesById = new Map(pages.map((page) => [page.id, page]));
-  rawLinks = links;
-  evidenceByKey = new Map(links.map((link) => [`${link.from}\u0000${link.to}`, link.evidence]));
+  storeLinks = links;
+  // 동기화 블록 연결(F-43)은 저장된 원본·사본 블록에서 만들어 다른 연결과 똑같이 그린다(근거·경로)
+  rawLinks = [...withSyncedLinks(pages, links)];
+  groupNodes.setPages(pages);
 }
+// 태그 점(F-48)·태그로 쓸 속성(F-49)·DB 점(F-52). 색 그룹의 태그 조건도 같은 속성 선택을 쓴다
+const refreshLegend = setupLegendCard();
+const period = setupPeriodFilter(() => rebuild());
+const groupNodes = setupGroupNodeControls({ demo, notice, onChange: () => rebuild() });
+// DB 점의 Notion 주소(F-53). 페이지 주소처럼 Notion 주소면 받고(호스트가 달라도), 아니면 열지 않는다
+const databaseUrl = (id: string): string | undefined => {
+  const url = groupNodes.places()[databaseIdOf(id) ?? '']?.url;
+  const target = url ? urlToPageId(url) : null;
+  return target ? pageUrl(target, url) : undefined;
+};
 // 점 색: DB별 색과 색 그룹(F-35)
 const colors = createColorsController({
   demo,
@@ -124,6 +161,8 @@ const colors = createColorsController({
   pages: () => pagesById,
   view: () => view,
   redrawSelection: () => renderSelection(),
+  tagChoice: () => groupNodes.choice(),
+  onDatabaseNames: () => groupNodes.databaseNamesChanged(),
 });
 // 선 위 근거 말풍선(F-33)
 const linkTooltip = createLinkTooltip(byId('graph-area'), { titleOf: (id) => rowsById.get(id)?.title ?? id, evidenceOf });
@@ -147,7 +186,7 @@ const mentions = createMentionsController({
   loadTexts: demo ? async () => demoData().texts : () => store.listTexts(),
   onOpen: openById,
   notice,
-  data: () => ({ pagesById, links: rawLinks, visible: kindVisible }),
+  data: () => ({ pagesById, links: storeLinks, visible: kindVisible }),
   redrawSelection: () => renderSelection(),
 });
 
@@ -158,12 +197,20 @@ function renderSelection(): void {
   // 색만으로 구분하지 않도록 색 그룹을 글자로 적고(F-37), 오래 안 고친 페이지인지 보이게 마지막 수정도 적는다(F-38)
   const group = row ? colors.groupOf(row.id) : undefined;
   const edited = Date.parse(row ? (pagesById.get(row.id)?.lastEdited ?? '') : '');
-  byId('sel-meta').textContent = [group && `그룹: ${group}`, Number.isFinite(edited) && `마지막 수정: ${timeAgo(edited, Date.now())}`].filter(Boolean).join(' · ');
-  renderLinks(row ? linkedPages(fullGraph, row.id) : undefined, select, (other, direction) =>
-    row ? (direction === 'in' ? evidenceOf(other, row.id) : evidenceOf(row.id, other)) : undefined,
+  // 태그 점은 값만으로는 어느 속성인지 모를 수 있어 속성 이름을 적는다(이름표에는 속성이 둘 이상일 때만 붙는다)
+  const properties = row?.kind === 'tag' ? tagPropertiesOf(membersOf(fullGraph, row.id).flatMap((m) => pagesById.get(m.id) ?? []), row.id, groupNodes.choice()) : [];
+  byId('sel-meta').textContent = [properties.length > 0 && `속성: ${properties.join(', ')}`, group && `그룹: ${group}`, Number.isFinite(edited) && `마지막 수정: ${timeAgo(edited, Date.now())}`].filter(Boolean).join(' · ');
+  byId('sel-unreadable').hidden = row?.unreadable !== true;
+  byId('sel-unreadable').textContent = row?.unreadable ? unreadableHelp(pagesById.get(row.id)?.unreadableReason) : '';
+  // 태그·DB 점(F-50·F-52)은 받은·보낸 연결·경로·언급 대신 거기 달린 페이지를 보여 준다
+  const page = row && !isGroupNode(row) ? row : undefined;
+  const heading = row?.kind === 'tag' ? '이 태그를 단 페이지' : '이 DB의 항목';
+  renderMembers(row && !page ? { heading, members: membersOf(fullGraph, row.id), canOpen: databaseUrl(row.id) !== undefined } : undefined, select);
+  renderLinks(page ? linkedPages(fullGraph, page.id) : undefined, select, (other, direction) =>
+    page ? (direction === 'in' ? evidenceOf(other, page.id) : evidenceOf(page.id, other)) : undefined,
   );
-  paths.setSource(row && !row.unreadable ? row.id : null);
-  mentions.drawer(row && !row.unreadable ? { id: row.id, title: pagesById.get(row.id)?.title ?? row.title } : undefined);
+  paths.setSource(page && !page.unreadable ? page.id : null);
+  mentions.drawer(page && !page.unreadable ? { id: page.id, title: pagesById.get(page.id)?.title ?? page.title } : undefined);
 }
 
 const searchInput = byId<HTMLInputElement>('search');
@@ -228,7 +275,9 @@ function ensureView(): GraphView | undefined {
   if (view) return view;
   if (container.clientWidth === 0 || container.clientHeight === 0) return undefined;
   view = createGraphView(container, palette, {
-    onNodeClick: (node) => openById(node.id),
+    // 태그·DB 점은 고르기만 한다(F-50·F-52). DB는 패널의 "Notion에서 열기"로 연다
+    // 태그·DB 점과 읽을 수 없는 페이지는 바로 열지 않고 골라서 패널을 보인다(읽을 수 없는 이유·할 일 안내, A4)
+    onNodeClick: activate,
     onSettled: () => {
       if (autoFit) view?.fit();
     },
@@ -237,34 +286,40 @@ function ensureView(): GraphView | undefined {
   // 옆 패널처럼 그래프를 늦게 만들면 그 전에 정한 DB별 색과 찾아 둔 경로를 넘긴다
   colors.applyTo(view);
   view.setPath(currentPath);
+  view.setShowRecent(recentBox.checked);
   return view;
 }
 
 // 범례로 모든 종류를 숨겨 점이 없을 때는 설정 안내 대신 숨김을 푸는 방법을 알려 준다
 function renderEmpty(): void {
-  const filteredOut = lastGraph.nodes.length === 0 && rawPages.length > 0 && (hidden.page || hidden.dbItem || hidden.unreadable);
-  byId('empty').hidden = lastGraph.nodes.length > 0;
-  byId('empty-text').textContent = filteredOut ? FILTERED_TEXT : EMPTY_TEXT;
-  byId('empty-settings').hidden = filteredOut;
-  byId('empty-demo').hidden = filteredOut || demo;
+  renderEmptyState({ drawn: lastGraph.nodes.length, pages: rawPages.length, kindsHidden: hidden.page || hidden.dbItem || hidden.unreadable, periodOn: period.days() !== undefined, demo });
 }
 
 // 저장소를 다시 읽지 않고, 하위 페이지 스위치·범례 필터만 바꿔 다시 그린다
 function rebuild(): void {
-  ({ graph: fullGraph, kindVisible, rows } = visibleGraph(rawPages, rawLinks, {
+  let shownLinks: readonly RawLink[];
+  let groupRows: NodeRow[];
+  ({ graph: fullGraph, kindVisible, rows, groupRows, links: shownLinks } = visibleGraph(rawPages, rawLinks, {
     hierarchy: hierarchyBox.checked,
     hidden,
+    hiddenLinks: hiddenLinksOf(),
     hideIsolated: isolatedBox.checked,
+    editedDays: period.days(),
     keep: [focusId, selectedId],
+    tags: groupNodes.tags(),
+    databases: { show: groupNodes.showDatabases(), places: groupNodes.places(), nameOf: (id) => colors.databaseNames()[id] ?? UNNAMED_DATABASE },
   }));
+  // 근거·경로 방향은 그려진 선과 같은 연결(선 종류 거르기 반영)을 본다
+  evidenceByKey = new Map(shownLinks.map((link) => [`${link.from}\u0000${link.to}`, link.evidence]));
   colors.rebuilt();
-  rowsById = new Map(rows.map((row) => [row.id, row]));
+  // 태그 점도 검색으로 찾아 고를 수 있다(목록 보기·CSV·다시 볼 페이지는 `rows`, 페이지만)
+  rowsById = new Map([...rows, ...groupRows].map((row) => [row.id, row]));
   // 숨겨진 목록은 다시 그리지 않고, 보일 때 그린다
   if (shown === 'list') list.setRows(rows);
   mentions.rebuilt();
   const readable = fullGraph.nodes.filter((node) => !node.unreadable);
   search.setItems(readable);
-  paths.setItems(readable);
+  paths.setItems(readable.filter((node) => !isGroupNode(node)));
   if (pickCurrent && focusId !== null && rowsById.has(focusId)) {
     pickCurrent = false;
     selectedId = focusId;
@@ -276,6 +331,8 @@ function rebuild(): void {
   renderEmpty();
   renderLocalControls();
   renderSelection();
+  refreshLegend();
+  period.shown(rows.length);
   const target = ensureView();
   if (target) applyData(target);
 }
@@ -305,6 +362,7 @@ const markView = setupToolbar({
   rebuild,
   showView,
 });
+const hiddenLinksOf = setupLinkLegend(rebuild);
 
 const status = createStatusLine();
 const reloader = createReloader({
@@ -333,6 +391,7 @@ byId('sel-clear').addEventListener('click', () => {
 });
 hierarchyBox.addEventListener('change', rebuild);
 isolatedBox.addEventListener('change', rebuild);
+recentBox.addEventListener('change', () => view?.setShowRecent(recentBox.checked));
 
 for (const control of [localBox, localDepth]) {
   control.addEventListener('change', () => {
@@ -391,6 +450,7 @@ async function init(): Promise<void> {
     return;
   }
   focusId = await loadSaved({ status, mentions, colors });
+  await groupNodes.init();
   pickCurrent = focusId !== null;
   await reloader.reload();
 }
@@ -399,6 +459,7 @@ function showDemo(): void {
   const sample = demoData();
   setData(sample.pages, sample.links);
   colors.setDatabaseNames(sample.databaseNames, undefined);
+  groupNodes.setPlaces(sample.databaseParents);
   byId('demo-banner').hidden = false;
   // 예시를 보는 동안 내 연결 지도의 상태·버튼은 헷갈리므로 숨긴다(다시 볼 페이지는 예시에서도 쓴다)
   for (const id of ['status', 'reindex']) byId(id).hidden = true;

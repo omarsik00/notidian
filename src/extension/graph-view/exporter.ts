@@ -55,7 +55,7 @@ function savePng(source: ExportSource, notice: HTMLElement): void {
     return;
   }
   if (source.graph().nodes.length === 0) {
-    notice.textContent = '그릴 점이 없어요. 범례나 "보기·내보내기"에서 숨긴 종류를 다시 보이게 해 주세요.';
+    notice.textContent = '그릴 점이 없어요. 범례나 "보기" 메뉴에서 숨긴 종류를 다시 보이게 해 주세요.';
     return;
   }
   const canvas = document.querySelector<HTMLCanvasElement>('#graph canvas');
@@ -84,4 +84,11 @@ export function setupExport(source: ExportSource, notice: HTMLElement): void {
     saveCsv('페이지', pagesCsv(source.rows(), { pages: source.pages(), databaseNames: source.databaseNames(), urlOf: source.urlOf }));
   });
   byId('export-links').addEventListener('click', () => saveCsv('연결', linksCsv(source.graph())));
+  // 도구줄의 "보기"·"내보내기" 메뉴는 한 번에 하나만 펼친다(두 판이 겹쳐 뜨지 않게)
+  const menus = [...document.querySelectorAll<HTMLDetailsElement>('header details.options')];
+  for (const menu of menus) {
+    menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+    });
+  }
 }

@@ -1,6 +1,6 @@
 import type { LinkEvidence, LinkKind } from '../graph/types.ts';
 import { contextAt } from '../graph/unlinkedMentions.ts';
-import { richTextTargets } from './extractLinks.ts';
+import { richTextTargets, urlBlockTarget, urlPropertyTarget } from './extractLinks.ts';
 import { isRecord } from './json.ts';
 import { normalizeId } from './urlToPageId.ts';
 
@@ -67,13 +67,15 @@ export function evidenceFromBlocks(blocks: readonly unknown[]): EvidenceMap {
       const id = isRecord(payload) && payload.type === 'page_id' && typeof payload.page_id === 'string' ? normalizeId(payload.page_id) : null;
       if (id) note(map, id, { kind: 'linkToPage' });
     } else {
+      const target = urlBlockTarget(block);
+      if (target) note(map, target, { kind: 'link' });
       walk(payload, map);
     }
   }
   return map;
 }
 
-/** 페이지 속성에서 대상마다 근거: relation(속성 이름)과 제목·텍스트 속성 속 @언급·링크(속성 이름과 앞뒤 글자). */
+/** 페이지 속성에서 대상마다 근거: relation(속성 이름), 제목·텍스트 속성 속 @언급·링크(속성 이름과 앞뒤 글자), URL 속성의 Notion 주소(속성 이름). */
 export function evidenceFromProperties(properties: unknown): EvidenceMap {
   const map: EvidenceMap = new Map();
   if (!isRecord(properties)) return map;
@@ -86,6 +88,9 @@ export function evidenceFromProperties(properties: unknown): EvidenceMap {
       }
     } else if ((prop.type === 'title' || prop.type === 'rich_text') && Array.isArray(prop[prop.type])) {
       fromRichText(prop[prop.type] as unknown[], map, name);
+    } else {
+      const target = urlPropertyTarget(prop);
+      if (target) note(map, target, { kind: 'link', property: name });
     }
   }
   return map;

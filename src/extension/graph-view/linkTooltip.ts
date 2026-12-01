@@ -1,3 +1,4 @@
+import { databaseIdOf } from '../../graph/databases.ts';
 import type { GraphLink, LinkEvidence } from '../../graph/types.ts';
 import { evidenceLine } from './mentionSnippet.ts';
 
@@ -5,7 +6,7 @@ import { evidenceLine } from './mentionSnippet.ts';
 export interface TooltipRow {
   from: string;
   to: string;
-  relation: 'link' | 'child';
+  relation: 'link' | 'child' | 'member' | 'item' | 'childDatabase';
   evidence?: LinkEvidence;
 }
 
@@ -14,11 +15,13 @@ interface TooltipSource {
   evidenceOf: (from: string, to: string) => LinkEvidence | undefined;
 }
 
-/** 선 하나의 말풍선 줄들(F-33): 하위 페이지 선은 하위 관계 하나, 양쪽으로 이어진 선은 두 방향. */
-export function tooltipRows(link: Pick<GraphLink, 'source' | 'target' | 'bidirectional' | 'hierarchy'>, source: TooltipSource): TooltipRow[] {
+/** 선 하나의 말풍선 줄들(F-33): 하위 페이지 선은 하위 관계 하나, 태그 소속 선은 태그 하나, 양쪽으로 이어진 선은 두 방향. */
+export function tooltipRows(link: Pick<GraphLink, 'source' | 'target' | 'bidirectional' | 'hierarchy' | 'member'>, source: TooltipSource): TooltipRow[] {
   const { titleOf, evidenceOf } = source;
   const [a, b] = [link.source, link.target];
-  if (link.hierarchy) return [{ from: titleOf(a), to: titleOf(b), relation: 'child' }];
+  // DB 점(F-52)의 선: 상위 페이지 안의 DB, DB의 항목
+  if (link.hierarchy) return [{ from: titleOf(a), to: titleOf(b), relation: databaseIdOf(b) ? 'childDatabase' : 'child' }];
+  if (link.member) return [{ from: titleOf(a), to: titleOf(b), relation: databaseIdOf(a) ? 'item' : 'member' }];
   const row = (from: string, to: string): TooltipRow => {
     const evidence = evidenceOf(from, to);
     return { from: titleOf(from), to: titleOf(to), relation: 'link', ...(evidence ? { evidence } : {}) };
@@ -61,8 +64,11 @@ export function createLinkTooltip(area: HTMLElement, source: TooltipSource) {
     from.textContent = row.from;
     to.textContent = row.to;
     if (row.relation === 'child') names.append(from, '의 하위 페이지 ', to);
+    else if (row.relation === 'member') names.append(to, '에 단 태그 ', from);
+    else if (row.relation === 'item') names.append(from, '의 항목 ', to);
+    else if (row.relation === 'childDatabase') names.append(from, ' 안의 DB ', to);
     else names.append(from, ' → ', to);
-    line.append(names, row.relation === 'child' ? '' : evidenceLine(row.evidence) ?? '연결');
+    line.append(names, row.relation === 'link' ? (evidenceLine(row.evidence) ?? '연결') : '');
     return line;
   }
 

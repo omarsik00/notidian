@@ -19,6 +19,10 @@ export interface Palette {
   thinLink: string;
   linkActive: string;
   focus: string;
+  /** 최근 7일 수정 표시(F-46). 분류 색과 섞이지 않게 글자색 계열 */
+  recent: string;
+  /** 태그 점(F-48). 분류 색(페이지·DB·그룹)과 겹치지 않는 차분한 돌색. 마름모 모양으로도 구분한다 */
+  tag: string;
 }
 
 // 글자는 배경과 4.5:1, 점·선은 3:1 이상(WCAG 2.1 AA, NF-3). 값은 tests/palette.test.ts가 계산으로 검사한다.
@@ -42,6 +46,8 @@ export const LIGHT: Palette = {
   thinLink: '#3b4150',
   linkActive: '#000000',
   focus: '#c01c28',
+  recent: '#37352f',
+  tag: '#78716c',
 };
 
 export const DARK: Palette = {
@@ -57,6 +63,8 @@ export const DARK: Palette = {
   thinLink: '#c4c9d4',
   linkActive: '#ffffff',
   focus: '#ffd54a',
+  recent: '#e6e6e3',
+  tag: '#a8a29e',
 };
 
 /**
@@ -80,4 +88,6 @@ export function applyPaletteVars(palette: Palette): void {
   style.setProperty('--page', palette.page);
   style.setProperty('--db', palette.dbItem);
   style.setProperty('--unreadable', palette.unreadable);
+  style.setProperty('--recent', palette.recent);
+  style.setProperty('--tag', palette.tag);
 }

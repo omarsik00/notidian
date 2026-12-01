@@ -1,4 +1,5 @@
-import type { LinkEvidence, PageRecord, RawLink, StoredText } from './types.ts';
+import type { DatabasePlace } from './databases.ts';
+import type { LinkEvidence, PageRecord, PageTag, RawLink, StoredText } from './types.ts';
 
 /**
  * 토큰 없이 둘러보는 예시 워크스페이스(P2-7). 실제 노션과 상관없는 가짜 데이터이고 저장하지 않는다.
@@ -8,6 +9,8 @@ export interface DemoData {
   pages: PageRecord[];
   links: RawLink[];
   databaseNames: Record<string, string>;
+  /** DB 점의 상위 페이지(F-53). 자료 DB는 워크스페이스 맨 위라 상위가 없다 */
+  databaseParents: Record<string, DatabasePlace>;
   /** 연결 안 된 언급을 보여 주려는 가짜 본문 */
   texts: StoredText[];
 }
@@ -65,19 +68,62 @@ const EVIDENCE: Record<string, LinkEvidence> = {
   'wiki>onboarding': { kinds: ['linkToPage'] },
   'retro>meet-1': { kinds: ['mention', 'relation'], property: '회의', before: '이번 회고는 ', match: '11월 1주 회의', after: ' 결정을 돌아본다' },
   'roadmap>metrics': { kinds: ['link'], before: '성과는 ', match: '지표 대시보드', after: '에서 본다' },
+  // 강조한 선의 모양(F-41)이 허브(팀 위키·기획)에서 고루 보이게 종류를 섞는다
+  'wiki>plan': { kinds: ['mention'], before: '이번 분기 핵심은 ', match: '프로젝트 A 기획', after: '이다' },
+  'wiki>hiring': { kinds: ['mention'], before: '', match: '채용 계획', after: '은 매달 갱신' },
+  'wiki>design': { kinds: ['link'], before: '화면 규칙은 ', match: '디자인 시스템', after: ' 참고' },
+  'plan>task-login': { kinds: ['relation'], property: '할 일' },
+  'plan>task-search': { kinds: ['relation'], property: '할 일' },
+  'meet-2>task-search': { kinds: ['relation'], property: '안건' },
 };
+
+// 이모지 아이콘(F-45) 예시: 아이콘이 없는 페이지도 섞는다
+const ICONS: Record<string, string> = { wiki: '📚', onboarding: '👋', plan: '🗺️', design: '🎨', api: '🔌', roadmap: '🛣️', retro: '🔁', hiring: '🧑‍💼', 'task-bug': '🐛' };
+// 최근 7일 수정 표시(F-46) 예시: 열 때마다 이틀 전에 고친 것으로 둔다
+const RECENT = new Set(['plan', 'retro', 'task-bug', 'meet-2']);
+const OLD_EDIT = '2026-11-13T00:00:00.000Z';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 동기화 블록(F-43) 예시: 온보딩 가이드의 "팀 규칙" 블록을 채용 계획이 사본으로 쓴다
+const SYNCED: Record<string, PageRecord['synced']> = {
+  onboarding: { originals: ['demo-block-rules'], refs: [] },
+  hiring: { originals: [], refs: ['demo-block-rules'] },
+};
+
+// 태그(F-47~F-51) 예시: 다중 선택 "태그"는 DB를 넘어 같은 값이 묶이고(디자인), 선택 "상태"는 기본으로 꺼져 있다
+const TAGS: Record<string, PageTag[]> = Object.fromEntries(
+  (
+    [
+      ['task-login', ['디자인', '프론트'], '진행 중'],
+      ['task-search', ['백엔드'], '진행 중'],
+      ['task-bug', ['프론트'], '완료'],
+      ['task-docs', ['문서'], '완료'],
+      ['meet-design', ['디자인'], undefined],
+      ['meet-1', ['기획'], undefined],
+      ['meet-2', ['기획', '백엔드'], undefined],
+      ['ref-links', ['디자인', '문서'], undefined],
+      ['ref-papers', ['문서'], undefined],
+    ] as [string, string[], string | undefined][]
+  ).map(([id, tags, state]) => [
+    id,
+    [...tags.map((value): PageTag => ({ property: '태그', type: 'multi_select', value })), ...(state ? [{ property: '상태', type: 'select', value: state } satisfies PageTag] : [])],
+  ]),
+);
 
 export function demoData(): DemoData {
   const page = ([id, title, database, parent]: (typeof PAGES)[number]): PageRecord => ({
     id: `demo-${id}`,
     title,
+    ...(ICONS[id] ? { icon: ICONS[id] } : {}),
     kind: database ? 'dbItem' : 'page',
     url: '',
-    lastEdited: '2026-11-13T00:00:00.000Z',
+    lastEdited: RECENT.has(id) ? new Date(Date.now() - 2 * DAY_MS).toISOString() : OLD_EDIT,
     status: 'ok',
     failCount: 0,
     ...(database ? { databaseId: database } : {}),
     ...(parent ? { parentPageId: `demo-${parent}` } : {}),
+    ...(SYNCED[id] ? { synced: SYNCED[id] } : {}),
+    ...(TAGS[id] ? { tags: TAGS[id] } : {}),
   });
   const locked: PageRecord = { id: 'demo-locked', title: '', kind: 'page', url: '', lastEdited: '', status: 'unreadable', unreadableReason: 'forbidden', failCount: 0 };
   return {
@@ -87,6 +133,7 @@ export function demoData(): DemoData {
       return { from: `demo-${from}`, to: `demo-${to}`, ...(evidence ? { evidence } : {}) };
     }),
     databaseNames: { 'db-tasks': '할 일', 'db-meetings': '회의', 'db-refs': '자료' },
+    databaseParents: { 'db-tasks': { parentPageId: 'demo-plan' }, 'db-meetings': { parentPageId: 'demo-wiki' }, 'db-refs': {} },
     texts: TEXTS.map(([id, text]) => ({ id: `demo-${id}`, text })),
   };
 }

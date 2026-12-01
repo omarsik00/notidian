@@ -1,6 +1,8 @@
 import { UNNAMED_DATABASE } from '../background/databaseNames.ts';
 import { assignGroups, groupLabel, GROUPS_KEY, MAX_GROUPS, parseGroups } from '../../graph/colorGroups.ts';
 import type { ColorGroup } from '../../graph/colorGroups.ts';
+import { tagValues } from '../../graph/tags.ts';
+import type { TagChoice } from '../../graph/tags.ts';
 import type { GraphData, PageRecord } from '../../graph/types.ts';
 import { byId } from '../dom.ts';
 import { renderDatabaseLegend } from './databaseLegend.ts';
@@ -19,6 +21,10 @@ interface ColorsDeps {
   view: () => GraphView | undefined;
   /** 그룹 이름이 바뀌어 선택 서랍의 "그룹:" 줄을 다시 그려야 할 때 */
   redrawSelection: () => void;
+  /** 태그로 볼 속성(F-49). 태그 조건이 태그 점과 같은 규칙을 쓴다 */
+  tagChoice: () => TagChoice;
+  /** 새 DB 이름을 받은 뒤(DB 점 이름표를 다시 그리게, F-52) */
+  onDatabaseNames: () => void;
 }
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -34,7 +40,12 @@ function legendItem(color: string, text: string): HTMLSpanElement {
 }
 
 // 고를 거리: 하위 페이지가 있는 페이지와 DB. 이름이 같으면(제목 없음 등) ID 앞자리를 붙여 구분한다
-function editorChoices(pages: readonly PageRecord[], names: { database: (id: string) => string; page: (id: string) => string }, colors: readonly string[]): EditorChoices {
+function editorChoices(
+  pages: readonly PageRecord[],
+  names: { database: (id: string) => string; page: (id: string) => string },
+  colors: readonly string[],
+  choice: TagChoice,
+): EditorChoices {
   const distinct = (items: { id: string; name: string }[]): { id: string; name: string }[] => {
     const counts = new Map<string, number>();
     for (const { name } of items) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -47,6 +58,7 @@ function editorChoices(pages: readonly PageRecord[], names: { database: (id: str
   return {
     databases: distinct([...databaseIds].map((id) => ({ id, name: names.database(id) }))),
     parents: distinct([...parentIds].map((id) => ({ id, name: names.page(id) }))),
+    tags: tagValues(pages, choice),
     colors,
   };
 }
@@ -55,7 +67,7 @@ function editorChoices(pages: readonly PageRecord[], names: { database: (id: str
  * 점 색을 맡는다: DB별 색(P2-3)과 색 그룹(F-35~F-37). 그룹 색이 먼저이고, 어느 그룹에도 안 걸린 점은 종류·DB별 색이다.
  * 그룹은 데이터·범례·그룹이 바뀔 때만 다시 계산하고, 그룹이 없으면 아무것도 하지 않는다.
  */
-export function createColorsController({ demo, palette, notice, graph, pages, view, redrawSelection }: ColorsDeps) {
+export function createColorsController({ demo, palette, notice, graph, pages, view, redrawSelection, tagChoice, onDatabaseNames }: ColorsDeps) {
   const dbBox = byId<HTMLInputElement>('db-colors');
   const panel = byId('group-editor').closest('details');
   let databaseNames: Record<string, string> = {};
@@ -87,7 +99,7 @@ export function createColorsController({ demo, palette, notice, graph, pages, vi
     legend.hidden = groups.length === 0;
     if (groups.length === 0 && nodeColors === null) return;
     const visible = new Set(graph().nodes.map((node) => node.id));
-    assigned = new Map([...assignGroups([...pages().values()], groups)].filter(([id]) => visible.has(id)));
+    assigned = new Map([...assignGroups([...pages().values()], groups, tagChoice())].filter(([id]) => visible.has(id)));
     const counts = groups.map(() => 0);
     nodeColors = groups.length === 0 ? null : new Map();
     for (const [id, index] of assigned) {
@@ -103,7 +115,7 @@ export function createColorsController({ demo, palette, notice, graph, pages, vi
   function renderEditor(force = false): void {
     if (!panel?.open) return;
     if (!force && byId('group-editor').contains(document.activeElement)) return;
-    renderGroupEditor(groups, editorChoices([...pages().values()], names, palette.groups), setGroups);
+    renderGroupEditor(groups, editorChoices([...pages().values()], names, palette.groups, tagChoice()), setGroups);
   }
 
   function setGroups(next: ColorGroup[]): void {
@@ -130,6 +142,7 @@ export function createColorsController({ demo, palette, notice, graph, pages, vi
       if (changes.databaseNames) databaseNames = (changes.databaseNames.newValue as Record<string, string> | undefined) ?? {};
       if (changes.databaseNamesError) databaseNamesError = changes.databaseNamesError.newValue as string | undefined;
       if (changes.databaseNames || changes.databaseNamesError) applyDatabaseColors();
+      if (changes.databaseNames) onDatabaseNames();
       const change = changes[GROUPS_KEY];
       if (!change || written.delete(JSON.stringify(change.newValue ?? []))) return;
       // 다른 Notidian 화면에서 바꿨거나 저장된 데이터를 지웠으면 따라간다

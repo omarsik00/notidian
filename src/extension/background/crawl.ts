@@ -1,4 +1,4 @@
-import type { PageRecord, PropertyLinks, UnreadableReason } from '../../graph/types.ts';
+import type { PageRecord, PropertyLinks, SyncedBlocks, UnreadableReason } from '../../graph/types.ts';
 import {
   fetchPage,
   isUnauthorized,
@@ -10,7 +10,7 @@ import {
   searchPagesOnce,
 } from '../../notion/endpoints.ts';
 import type { NotionObject, Requester } from '../../notion/endpoints.ts';
-import { extractFromProperties } from '../../notion/extractLinks.ts';
+import { extractFromProperties, syncedBlocksOf } from '../../notion/extractLinks.ts';
 import { pageText, TEXT_VERSION } from '../../notion/extractText.ts';
 import { evidenceFromBlocks, evidenceFromProperties, mergeEvidence } from '../../notion/linkEvidence.ts';
 import type { EvidenceMap } from '../../notion/linkEvidence.ts';
@@ -73,11 +73,19 @@ const propertyLinksOf = (page: NotionObject): PropertyLinks => ({
   evidence: [...evidenceFromProperties(page.properties)],
 });
 
-// 읽기를 마치면 읽지 못한 이유와 미리 뽑아 둔 연결을 지운다
+// 읽기를 마치면 읽지 못한 이유와 미리 뽑아 둔 연결, 지난번 동기화 블록을 지운다(동기화 블록은 읽을 때 새로 넣는다)
 function settled(record: PageRecord): PageRecord {
-  const { unreadableReason: _reason, prefetched: _links, ...rest } = record;
+  const { unreadableReason: _reason, prefetched: _links, synced: _synced, ...rest } = record;
   return rest;
 }
+
+// 페이지를 새로 받았으면 아이콘·태그는 받은 것으로 바꾼다(지웠으면 없앤다)
+function withoutIcon(record: PageRecord): PageRecord {
+  const { icon: _icon, tags: _tags, ...rest } = record;
+  return rest;
+}
+
+const tagsPart = (tags: PageRecord['tags']): Pick<PageRecord, 'tags'> => (tags && tags.length > 0 ? { tags } : {});
 
 async function absorbSearchResult(deps: CrawlDeps, item: NotionObject, run: { seen: Set<string>; crawl: string }): Promise<void> {
   const summary = summarizePage(item);
@@ -89,9 +97,15 @@ async function absorbSearchResult(deps: CrawlDeps, item: NotionObject, run: { se
   run.seen.add(summary.id);
   const existing = await deps.store.getPage(summary.id);
   const pending = needsRead(existing, summary);
+  // 부분 객체처럼 icon 항목 자체가 없으면 저장된 아이콘을 남긴다. `icon: null`(아이콘을 지움)일 때만 지운다
+  const icon = 'icon' in item ? summary.icon : existing?.icon;
+  // 태그(F-47)도 같다: 속성 항목 자체가 없으면 저장된 태그를 남긴다
+  const tags = 'properties' in item ? summary.tags : existing?.tags;
   await deps.store.putPage({
     id: summary.id,
     title: summary.title,
+    ...(icon ? { icon } : {}),
+    ...tagsPart(tags),
     kind: summary.kind,
     url: summary.url,
     lastEdited: summary.lastEdited || existing?.lastEdited || '',
@@ -102,6 +116,8 @@ async function absorbSearchResult(deps: CrawlDeps, item: NotionObject, run: { se
     ...(existing?.readAt ? { readAt: existing.readAt } : {}),
     // 다시 읽지 않는 페이지는 이미 모은 본문 글자 표시를 남긴다(없애면 다음 색인에서 전체를 다시 읽는다)
     ...(!pending && existing?.textVersion !== undefined ? { textVersion: existing.textVersion } : {}),
+    // 동기화 블록은 연결처럼 다시 읽을 때까지 남긴다
+    ...(existing?.synced ? { synced: existing.synced } : {}),
     // 검색 결과에 속성이 이미 들어 있어서, 읽을 때 페이지를 다시 받지 않도록 연결만 남겨 둔다(P1-5)
     ...(pending ? { prefetched: { ...propertyLinksOf(item), crawl: run.crawl, at: iso(deps.now()) } } : {}),
   });
@@ -127,9 +143,10 @@ interface Collected {
   targets: string[];
   text: string;
   evidence: EvidenceMap;
+  synced: SyncedBlocks | undefined;
 }
 
-/** 페이지의 연결 대상·본문 글자·연결 근거. 모두 연결을 찾으려고 받은 블록에서 뽑아 요청이 늘지 않는다(NF-11·NF-15). */
+/** 페이지의 연결 대상·본문 글자·연결 근거·동기화 블록. 모두 연결을 찾으려고 받은 블록에서 뽑아 요청이 늘지 않는다(NF-11·NF-15). */
 async function collectTargets(request: Requester, id: string, props: PropertyLinks): Promise<Collected> {
   const targets = new Set(props.targets);
   const overflow: EvidenceMap = new Map();
@@ -149,7 +166,7 @@ async function collectTargets(request: Requester, id: string, props: PropertyLin
   for (const target of fromBlocks.keys()) targets.add(target);
   targets.delete(id);
   const evidence = mergeEvidence(new Map(props.evidence ?? []), overflow, fromBlocks);
-  return { targets: [...targets], text: pageText(blocks), evidence };
+  return { targets: [...targets], text: pageText(blocks), evidence, synced: syncedBlocksOf(blocks) };
 }
 
 async function markUnreadable(deps: CrawlDeps, record: PageRecord, reason: UnreadableReason): Promise<void> {
@@ -232,17 +249,20 @@ async function readOne(deps: CrawlDeps, id: string, crawl: string): Promise<stri
   } catch (error) {
     return handleReadError(deps, record, error);
   }
-  const { targets, text, evidence } = collected;
+  const { targets, text, evidence, synced } = collected;
   const found = await discover(deps, targets);
   await deps.store.replaceLinks(id, targets, evidence);
   // 글자를 먼저 저장한다. 그 사이에 끊기면 textVersion이 없어 다음에 다시 읽는다
   await deps.store.putText(id, text);
   const { summary } = loaded;
   await deps.store.putPage({
-    ...settled(record),
+    ...(summary ? withoutIcon(settled(record)) : settled(record)),
     ...(summary ? { title: summary.title, kind: summary.kind, url: summary.url, lastEdited: summary.lastEdited } : {}),
+    ...(summary?.icon ? { icon: summary.icon } : {}),
+    ...tagsPart(summary?.tags),
     ...(summary?.parentPageId ? { parentPageId: summary.parentPageId } : {}),
     ...(summary?.databaseId ? { databaseId: summary.databaseId } : {}),
+    ...(synced ? { synced } : {}),
     status: 'ok',
     failCount: 0,
     textVersion: TEXT_VERSION,
@@ -284,8 +304,10 @@ async function recheck(deps: CrawlDeps, page: PageRecord, crawl: string): Promis
   if (fetched.kind === 'ok' && summary && needsRead(page, summary)) {
     // 읽을 때 페이지를 다시 받지 않으므로 위치·주소·종류도 여기서 새로 고친다
     await deps.store.putPage({
-      ...page,
+      ...withoutIcon(page),
       title: summary.title,
+      ...(summary.icon ? { icon: summary.icon } : {}),
+      ...tagsPart(summary.tags),
       kind: summary.kind,
       url: summary.url,
       lastEdited: summary.lastEdited,
@@ -297,7 +319,9 @@ async function recheck(deps: CrawlDeps, page: PageRecord, crawl: string): Promis
     });
     return;
   }
-  await deps.store.putPage({ ...page, checkedAt });
+  // 바뀌지 않았어도 방금 받은 페이지의 아이콘·태그로 고친다(업데이트 전에 색인한, 검색에 안 나오는 페이지도 태그가 채워지게, F-47)
+  const fresh = summary ? { ...withoutIcon(page), ...(summary.icon ? { icon: summary.icon } : {}), ...tagsPart(summary.tags) } : page;
+  await deps.store.putPage({ ...fresh, checkedAt });
 }
 
 async function readPhase(deps: CrawlDeps, state: CrawlState, deadline: number): Promise<Signal> {

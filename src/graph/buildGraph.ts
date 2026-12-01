@@ -24,7 +24,18 @@ export function buildGraph(
   const nodes = new Map<string, GraphNode>();
   for (const page of pages) {
     if (hidden.has(page.id)) continue;
-    nodes.set(page.id, { id: page.id, title: titleOf(page), kind: page.kind, unreadable: page.status === 'unreadable', degree: 0, ...(page.databaseId ? { group: page.databaseId } : {}) });
+    const unreadable = page.status === 'unreadable';
+    nodes.set(page.id, {
+      id: page.id,
+      title: titleOf(page),
+      kind: page.kind,
+      unreadable,
+      degree: 0,
+      ...(page.databaseId ? { group: page.databaseId } : {}),
+      // 읽을 수 없는 페이지는 옛 아이콘·수정 시각이 남아 있어도 보여 주지 않는다
+      ...(page.icon && !unreadable ? { icon: page.icon } : {}),
+      ...(page.lastEdited && !unreadable ? { lastEdited: page.lastEdited } : {}),
+    });
   }
   const merged = mergeLinks(rawLinks.filter((link) => !hidden.has(link.from) && !hidden.has(link.to)));
   for (const { source, target } of merged) {
@@ -38,7 +49,7 @@ export function buildGraph(
   if (options.hierarchy) {
     for (const page of pages) {
       if (page.parentPageId && nodes.has(page.parentPageId) && nodes.has(page.id)) {
-        links.push({ source: page.parentPageId, target: page.id, bidirectional: false, hierarchy: true });
+        links.push({ source: page.parentPageId, target: page.id, bidirectional: false, kinds: [], hierarchy: true });
       }
     }
   }

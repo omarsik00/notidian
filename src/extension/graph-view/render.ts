@@ -1,10 +1,14 @@
 import ForceGraph from 'force-graph';
 import { neighborMap } from '../../graph/neighbors.ts';
+import { isStructural } from '../../graph/structural.ts';
+import { isRecent } from '../../graph/pageLook.ts';
 import type { GraphData, GraphLink, GraphNode } from '../../graph/types.ts';
 import type { Segment } from './hitTest.ts';
 import { setupHover } from './hover.ts';
 import { pullFor } from './labels.ts';
-import { ARROW_LENGTH, arrowRelPos, drawBackArrow, drawLabels, drawNode, fillShape } from './drawing.ts';
+import { ARROW_LENGTH, arrowRelPos, drawBackArrow, drawLabels, drawNode, fillShape, LINK, THIN_LINK } from './drawing.ts';
+import { drawIdleStyledLinks, drawStyledLink, styledLinksOf } from './linkDrawing.ts';
+import type { StyledLink } from './linkDrawing.ts';
 import { FOCUS_RING, idOf, isActive, nodeAt, radiusOf } from './viewState.ts';
 import type { ViewNode, ViewState } from './viewState.ts';
 import type { Palette } from './palette.ts';
@@ -13,8 +17,8 @@ type ViewGraph = ForceGraph<ViewNode, GraphLink>;
 
 export interface GraphView {
   setData(data: GraphData): void;
-  /** 그 점을 강조하고 가운데로 옮긴다. 그래프에 아직 없는 점이면 false(강조는 점이 생길 때 나타난다). */
-  focusNode(id: string | null, move?: boolean): boolean;
+  /** 그 점을 강조하고 가운데로 옮긴다('pan'이면 배율은 그대로 두고 옮기기만, false면 강조만). 그래프에 아직 없는 점이면 false(강조는 점이 생길 때 나타난다). */
+  focusNode(id: string | null, move?: boolean | 'pan'): boolean;
   /** 모든 점이 화면에 들어오게 맞춘다. 점 좌표가 생길 때까지 잠깐 기다린다. */
   fit(): void;
   zoomBy(factor: number): void;
@@ -25,17 +29,23 @@ export interface GraphView {
   setNodeColors(colors: ReadonlyMap<string, string> | null): void;
   /** 경로 찾기의 길(점 ID 차례)을 굵은 선과 이름표로 강조한다. null이면 지운다(F-31) */
   setPath(ids: readonly string[] | null): void;
+  /** 최근 7일 안에 고친 점에 작은 표시를 붙일지(F-46) */
+  setShowRecent(on: boolean): void;
+  /** 그 점의 지금 그래프 좌표(키보드로 다니기, B2). 그래프에 없거나 아직 자리를 잡지 않았으면 undefined */
+  positionOf(id: string): { x: number; y: number } | undefined;
 }
 
 const WARMUP_TICKS = 80;
 const FOCUS_ZOOM = 3;
 const REDRAW_MS = 500;
 const HIERARCHY_DASH = [4, 3];
-// 선 두께. 그리기 비용의 대부분이 선을 칠하는 일이라, 선이 많으면 가늘게 그린다(헤드리스 측정: 선 5,000개 약 18→53fps,
-// 12,500개 약 5→12fps). 가는 선은 테두리가 흐려지므로 더 진한 색(palette.thinLink)을 쓴다. 0.5px는 진하게 해도
-// 실제로 칠해진 픽셀 대비가 3:1에 못 미쳐(밝은 테마 2.96:1) 0.8px로 정했다(5.93:1, 어두운 7.46:1). 강조한 선은 늘 굵다
-const LINK = 1.1;
-const THIN_LINK = 0.8;
+// 점 객체를 재사용할 때 새 데이터에 없으면 지울 선택 값(GraphNode의 선택 항목)
+const OPTIONAL_NODE_KEYS = ['icon', 'lastEdited', 'group', 'members'] as const;
+const TRANSPARENT = 'rgba(0,0,0,0)';
+// 운영체제에서 움직임 줄이기를 켰으면 화면 이동·확대를 애니메이션 없이 바로 한다(WCAG 2.3.3, UX 리뷰 8번)
+const motion = (ms: number): number => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+// 태그 소속 선(F-48): 연결 선보다 가늘고, 강조돼도 굵어지거나 검게 바뀌지 않아 연결과 헷갈리지 않는다(화살표도 없다)
+const MEMBER_LINK = 0.6;
 const THIN_LINKS_FROM = 2500;
 // 확대하지 않아도 이름을 보여 줄 허브 점 수(연결 2개 이상인 점 중 많은 순)
 const HUB_LABELS = 8;
@@ -56,8 +66,23 @@ const NEW_NODE_GAP = 30;
 const ALPHA_MIN = 0.001;
 const COOLDOWN_MS = 10_000;
 
-// 계층 선은 연결이 아니므로 점선으로 구분하고 방향 화살표를 그리지 않는다
+// 계층 선은 연결이 아니므로 점선으로 구분하고 방향 화살표를 그리지 않는다. 태그 소속 선도 화살표가 없다(가는 실선)
 function configureGraph(container: HTMLElement, state: ViewState, onNodeClick: (node: GraphNode) => void): ViewGraph {
+  // 평소 모양 선을 프레임마다 한 번만 그리려고 센다. 모양 선 목록은 그린 선(state.links)이 바뀔 때만 다시 고른다
+  let frame = 0;
+  let batchedFrame = -1;
+  let styledFor: GraphLink[] | null = null;
+  let styled = new Map<GraphLink, StyledLink['style']>();
+  const styledLinks = (): Map<GraphLink, StyledLink['style']> => {
+    if (styledFor !== state.links) [styledFor, styled] = [state.links, styledLinksOf(state.links)];
+    return styled;
+  };
+  const styleOf = (link: GraphLink): StyledLink['style'] | undefined => styledLinks().get(link);
+  const drawIdleOnce = (ctx: CanvasRenderingContext2D, scale: number): void => {
+    if (batchedFrame === frame) return;
+    batchedFrame = frame;
+    drawIdleStyledLinks(state, styledLinks(), ctx, scale);
+  };
   return new ForceGraph<ViewNode, GraphLink>(container)
     .backgroundColor(state.palette.background)
     .minZoom(MIN_ZOOM)
@@ -65,18 +90,35 @@ function configureGraph(container: HTMLElement, state: ViewState, onNodeClick: (
     .d3AlphaMin(ALPHA_MIN)
     .cooldownTime(COOLDOWN_MS)
     .nodeLabel(() => '')
-    .nodeCanvasObject((node, ctx, scale) => drawNode(state, node, ctx, scale))
+    .nodeCanvasObject((node, ctx, scale) => {
+      // 강조된 선이 없어 'after' 호출이 없던 프레임은 점을 그리기 전에 평소 모양 선을 그린다(점 아래, 실선 위)
+      drawIdleOnce(ctx, scale);
+      drawNode(state, node, ctx, scale);
+    })
     .nodePointerAreaPaint((node, color, ctx) => {
       ctx.fillStyle = color;
       fillShape(ctx, node, radiusOf(node) + 2);
     })
-    .linkColor((link) => (isActive(state, link) ? state.palette.linkActive : state.thinLinks ? state.palette.thinLink : state.palette.link))
-    .linkWidth((link) => (isActive(state, link) ? 2.2 : state.thinLinks ? THIN_LINK : LINK))
+    // 종류별 모양으로 그릴 강조 선(F-41)은 기본 선을 투명하게 두고 'after'에서 직접 그린다
+    .linkColor((link) => (link.member ? state.palette.link : styleOf(link) ? TRANSPARENT : isActive(state, link) ? state.palette.linkActive : state.thinLinks ? state.palette.thinLink : state.palette.link))
+    .linkDirectionalArrowColor(() => state.palette.linkActive)
+    .linkWidth((link) => (link.member ? MEMBER_LINK : isActive(state, link) ? 2.2 : state.thinLinks ? THIN_LINK : LINK))
     .linkLineDash((link) => (link.hierarchy ? HIERARCHY_DASH : null))
-    .linkDirectionalArrowLength((link) => (isActive(state, link) && !link.hierarchy ? ARROW_LENGTH : 0))
+    .linkDirectionalArrowLength((link) => (isActive(state, link) && !isStructural(link) ? ARROW_LENGTH : 0))
     .linkDirectionalArrowRelPos((link) => arrowRelPos(state, link))
-    .linkCanvasObjectMode(() => 'after')
-    .linkCanvasObject((link, ctx) => drawBackArrow(state, link, ctx))
+    // 평소 모양 선: force-graph가 칠하지 않게('replace', 여기서는 아무것도 안 함) 하고, 실선을 다 칠한 뒤 한꺼번에 그린다
+    // (첫 'after' 호출이나 첫 점 그리기 중 먼저 오는 쪽. 투명하게 칠하면 선 5,000개에서 눈에 띄게 느려진다).
+    // 강조된 선('after'): 평소 모양 선 위에 하나씩 종류별 모양(F-41)과 양방향 선의 출발 쪽 화살표를 덧그린다.
+    // 평소 실선은 직접 그리지 않아 force-graph가 색·두께별로 모아 칠한다
+    .linkCanvasObjectMode((link) => (isActive(state, link) ? 'after' : styleOf(link) ? 'replace' : 'default'))
+    .linkCanvasObject((link, ctx, scale) => {
+      if (!isActive(state, link)) return;
+      drawIdleOnce(ctx, scale);
+      const style = styleOf(link);
+      if (style) drawStyledLink(state, link, style, ctx, scale);
+      drawBackArrow(state, link, ctx);
+    })
+    .onRenderFramePre(() => (frame += 1))
     .onNodeClick(onNodeClick);
 }
 
@@ -138,12 +180,20 @@ function fitView(graph: ViewGraph, state: ViewState): void {
   const width = box.x[1] - box.x[0] + 2 * margin;
   const height = box.y[1] - box.y[0] + 2 * margin;
   const scale = Math.min(FIT_MAX_ZOOM, (graph.width() - 2 * FIT_PADDING) / width, (graph.height() - 2 * FIT_PADDING) / height);
-  graph.centerAt((box.x[0] + box.x[1]) / 2, (box.y[0] + box.y[1]) / 2, FIT_MS).zoom(Math.max(MIN_ZOOM, scale), FIT_MS);
+  graph.centerAt((box.x[0] + box.x[1]) / 2, (box.y[0] + box.y[1]) / 2, motion(FIT_MS)).zoom(Math.max(MIN_ZOOM, scale), motion(FIT_MS));
 }
 
+// 기준 시각은 그래프를 그릴(데이터를 넣을) 때다
+function recentOf(state: ViewState): Set<string> {
+  if (!state.showRecent) return new Set();
+  const now = Date.now();
+  return new Set([...state.nodes.values()].filter((node) => isRecent(node.lastEdited, now)).map((node) => node.id));
+}
+
+// 연결 많은 점과 DB 점(F-52)은 축소해도 이름표를 보인다(DB 점은 묶음의 이름이라 늘 보인다)
 function hubsOf(nodes: readonly GraphNode[]): Set<string> {
   const hubs = nodes.filter((node) => node.degree >= 2).sort((a, b) => b.degree - a.degree).slice(0, HUB_LABELS);
-  return new Set(hubs.map((node) => node.id));
+  return new Set([...hubs, ...nodes.filter((node) => node.kind === 'database')].map((node) => node.id));
 }
 
 function createController(graph: ViewGraph, state: ViewState, redraw: () => void): GraphView {
@@ -164,10 +214,11 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
     attempt();
   }
 
-  function centerOn(id: string): void {
+  function centerOn(id: string, keepZoom: boolean): void {
     const node = state.nodes.get(id);
     whenPlaced(() => node?.x !== undefined && node.y !== undefined, () => {
-      graph.centerAt(node?.x, node?.y, 500).zoom(FOCUS_ZOOM, 500);
+      graph.centerAt(node?.x, node?.y, motion(500));
+      if (!keepZoom) graph.zoom(FOCUS_ZOOM, motion(500));
     });
   }
 
@@ -179,7 +230,7 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
     },
     zoomBy(factor) {
       viewTicket += 1;
-      graph.zoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, graph.zoom() * factor)), 250);
+      graph.zoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, graph.zoom() * factor)), motion(250));
     },
     setData(data) {
       state.neighbors = neighborMap(data.links);
@@ -189,12 +240,15 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
       const fresh: ViewNode[] = [];
       const nodes = data.nodes.map((incoming) => {
         const previous = known.get(incoming.id);
+        // 새 데이터에 없는 선택 값(아이콘을 지웠거나 읽을 수 없게 된 페이지)은 옛 값이 남지 않게 먼저 지운다
+        if (previous) for (const key of OPTIONAL_NODE_KEYS) if (!(key in incoming)) delete previous[key];
         const node = Object.assign(previous ?? {}, incoming) as ViewNode;
         if (!previous) fresh.push(node);
         known.set(node.id, node);
         return node;
       });
       state.nodes = new Map(nodes.map((node) => [node.id, node]));
+      state.recentIds = recentOf(state);
       if (loaded) placeNearNeighbors(fresh, state);
       // 처음 배치를 한 프레임에 몰아 하면 점이 많을 때 화면이 멈춰서(2,000점 약 0.6초), 점 수에 맞춰 줄인다
       graph.warmupTicks(loaded ? 0 : Math.min(WARMUP_TICKS, Math.round(WARMUP_BUDGET / Math.max(1, nodes.length))));
@@ -211,7 +265,8 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
       if (!move) return id !== null && state.nodes.has(id);
       viewTicket += 1;
       if (id === null || !state.nodes.has(id)) return false;
-      centerOn(id);
+      // 키보드로 옮겨 다닐 때('pan')는 사용자가 맞춘 배율을 지킨다(B2)
+      centerOn(id, move === 'pan');
       return true;
     },
     setGroupColors(colors) {
@@ -229,6 +284,15 @@ function createController(graph: ViewGraph, state: ViewState, redraw: () => void
         return [`${previous}\u0000${id}`, `${id}\u0000${previous}`];
       }));
       redraw();
+    },
+    setShowRecent(on) {
+      state.showRecent = on;
+      state.recentIds = recentOf(state);
+      redraw();
+    },
+    positionOf(id) {
+      const node = state.nodes.get(id);
+      return node?.x === undefined || node.y === undefined ? undefined : { x: node.x, y: node.y };
     },
     resize(width, height) {
       graph.width(width).height(height);
@@ -248,7 +312,7 @@ export function createGraphView(
     onLinkHover?: (link: GraphLink | null, point: { x: number; y: number }) => void;
   },
 ): GraphView {
-  const state: ViewState = { palette, hoverId: null, focusId: null, hubIds: new Set(), neighbors: new Map(), nodes: new Map(), groupColors: null, thinLinks: false, pull: { x: GRAVITY, y: GRAVITY }, pathNodes: new Set(), pathLinks: new Set(), links: [], hoverLink: null, nodeColors: null };
+  const state: ViewState = { palette, hoverId: null, focusId: null, hubIds: new Set(), neighbors: new Map(), nodes: new Map(), groupColors: null, thinLinks: false, pull: { x: GRAVITY, y: GRAVITY }, pathNodes: new Set(), pathLinks: new Set(), links: [], hoverLink: null, nodeColors: null, recentIds: new Set(), showRecent: true };
   const graph = configureGraph(container, state, (node) => handlers.onNodeClick(node));
   graph.d3Force('gravity', gravity(() => state.pull));
   const hover = setupHover<GraphLink>(container, {

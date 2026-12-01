@@ -1,4 +1,5 @@
 import { MAX_GROUPS } from '../../graph/colorGroups.ts';
+import { foldTag } from '../../graph/tags.ts';
 import type { ColorGroup, GroupRule } from '../../graph/colorGroups.ts';
 import { byId } from '../dom.ts';
 import { GROUP_COLOR_NAMES } from './palette.ts';
@@ -8,10 +9,12 @@ export interface EditorChoices {
   databases: { id: string; name: string }[];
   /** 하위 페이지가 있는 페이지(ID·제목) */
   parents: { id: string; name: string }[];
+  /** 고를 수 있는 태그 값(F-51) */
+  tags: string[];
   colors: readonly string[];
 }
 
-const KIND_TEXT: Record<GroupRule['kind'], string> = { title: '제목에 든 글자', database: 'DB', parent: '상위 페이지 아래' };
+const KIND_TEXT: Record<GroupRule['kind'], string> = { title: '제목에 든 글자', database: 'DB', parent: '상위 페이지 아래', tag: '태그' };
 
 interface SelectSpec {
   label: string;
@@ -46,7 +49,7 @@ function iconButton({ text, label, onClick, disabled = false }: ButtonSpec): HTM
   return button;
 }
 
-// 조건 값 칸: 제목 글자는 입력칸(다 쓰고 나서 바꾼다), DB·상위 페이지는 고르는 칸.
+// 조건 값 칸: 제목 글자는 입력칸(다 쓰고 나서 바꾼다), DB·상위 페이지·태그는 고르는 칸.
 // 저장된 값이 지금 지도에 없으면(아직 안 읽은 페이지 등) "고르세요"로 보이지 않게 그 값을 따로 보여 준다
 function valueInput(rule: GroupRule, choices: EditorChoices, spec: Omit<SelectSpec, 'options' | 'value'>): HTMLElement {
   if (rule.kind === 'title') {
@@ -58,15 +61,19 @@ function valueInput(rule: GroupRule, choices: EditorChoices, spec: Omit<SelectSp
     input.addEventListener('change', () => spec.onChange(input.value));
     return input;
   }
-  const options: [string, string][] = (rule.kind === 'database' ? choices.databases : choices.parents).map(({ id, name }) => [id, name]);
-  const missing: [string, string][] = rule.value !== '' && !options.some(([id]) => id === rule.value) ? [[rule.value, '(지금 지도에 없음)']] : [];
-  return select({ ...spec, options: [['', '고르세요'], ...missing, ...options], value: rule.value });
+  const options: [string, string][] =
+    rule.kind === 'tag' ? choices.tags.map((value) => [value, `#${value}`]) : (rule.kind === 'database' ? choices.databases : choices.parents).map(({ id, name }) => [id, name]);
+  // 태그는 철자(대소문자)가 달라도 같은 값이라, 목록에서 같은 값을 골라 보여 준다
+  const same = (id: string): boolean => (rule.kind === 'tag' ? foldTag(id) === foldTag(rule.value) : id === rule.value);
+  const value = options.find(([id]) => same(id))?.[0] ?? rule.value;
+  const missing: [string, string][] = rule.value !== '' && !options.some(([id]) => same(id)) ? [[rule.value, '(지금 지도에 없음)']] : [];
+  return select({ ...spec, options: [['', '고르세요'], ...missing, ...options], value });
 }
 
 // 바뀐 뒤 초점을 둘 칸의 이름표. ↑↓은 옮겨 간 그룹의 같은 버튼, 지우면 그 자리 그룹(없으면 "그룹 추가")
 let nextFocus: string | null = null;
 
-/** "보기·내보내기" 안의 색 그룹 편집(F-35·F-36): 줄마다 색·조건·값·위로·아래로·지우기, 아래에 "그룹 추가". */
+/** "보기" 메뉴 안 "색 그룹"(접는 칸)의 편집(F-35·F-36): 줄마다 색·조건·값·위로·아래로·지우기, 아래에 "그룹 추가". */
 export function renderGroupEditor(groups: readonly ColorGroup[], choices: EditorChoices, onChange: (groups: ColorGroup[]) => void): void {
   const list = byId('group-editor');
   const add = byId<HTMLButtonElement>('group-add');

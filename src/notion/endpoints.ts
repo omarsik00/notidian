@@ -10,6 +10,13 @@ export type NotionObject = Json;
 // 하위 페이지·데이터베이스는 계층일 뿐이라 본문을 따라 들어가지 않는다
 const NO_FOLLOW = new Set(['child_page', 'child_database']);
 
+// 동기화 블록의 사본은 원본 내용을 그대로 돌려준다. 그 내용은 원본 페이지의 것이라 따라 들어가지 않고,
+// 사본 페이지에서는 원본 페이지로 가는 동기화 연결(F-43) 하나로 나타낸다(옵시디언의 임베드처럼). 원본은 따라 들어간다
+const isSyncedCopy = (block: Record<string, unknown>): boolean => {
+  const payload = block.synced_block;
+  return block.type === 'synced_block' && typeof payload === 'object' && payload !== null && (payload as Record<string, unknown>).synced_from !== null;
+};
+
 export class NotionApiError extends Error {
   status: number;
   code: string;
@@ -113,7 +120,7 @@ export async function readBlockTree(
       if (!body) break;
       for (const block of listOf(body).map(asRecord)) {
         blocks.push(block);
-        const follow = block.has_children === true && !NO_FOLLOW.has(String(block.type));
+        const follow = block.has_children === true && !NO_FOLLOW.has(String(block.type)) && !isSyncedCopy(block);
         if (follow && typeof block.id === 'string') pending.push(block.id);
       }
       cursor = nextCursorOf(body);
@@ -136,14 +143,30 @@ export async function fetchPage(request: Requester, id: string): Promise<PageFet
   return reason ? { kind: 'unreadable', reason } : { kind: 'failed', status: res.status };
 }
 
-/** 데이터 소스(DB)의 이름. 읽을 권한이 없거나(403·404) 이름이 비어 있으면 undefined. 그 밖의 실패(401·5xx 등)는 오류로 올린다(다시 물을 수 있게). */
-export async function fetchDataSourceTitle(request: Requester, id: string): Promise<string | undefined> {
+/** DB(데이터 소스)의 이름·상위 페이지·주소(F-53). 이름이 비었으면 이름 없음, 상위가 페이지가 아니면(워크스페이스 등) 상위 없음 */
+export interface DataSourceInfo {
+  title?: string;
+  parentPageId?: string;
+  url?: string;
+}
+
+/**
+ * DB 이름을 묻는 요청 하나로 상위 페이지·주소도 받는다(시험 S-9: `database_parent`·`url`이 같은 응답에 있다).
+ * 권한이 없거나(403) 없으면(404) undefined, 그 밖의 오류는 올린다(다음에 다시 묻게).
+ */
+export async function fetchDataSourceInfo(request: Requester, id: string): Promise<DataSourceInfo | undefined> {
   const res = await request({ method: 'GET', path: `/v1/data_sources/${id}` });
   if (res.status === 403 || res.status === 404) return undefined;
   if (res.status !== 200) throw new NotionApiError(res.status, codeOf(res.body));
-  const title = asRecord(res.body).title;
-  const text = Array.isArray(title) ? title.map((item) => String(asRecord(item).plain_text ?? '')).join('') : '';
-  return text === '' ? undefined : text;
+  const body = asRecord(res.body);
+  const title = Array.isArray(body.title) ? body.title.map((item) => String(asRecord(item).plain_text ?? '')).join('') : '';
+  const parent = asRecord(body.database_parent);
+  const parentPageId = parent.type === 'page_id' && typeof parent.page_id === 'string' ? normalizeId(parent.page_id) : null;
+  return {
+    ...(title !== '' ? { title } : {}),
+    ...(parentPageId ? { parentPageId } : {}),
+    ...(typeof body.url === 'string' && body.url !== '' ? { url: body.url } : {}),
+  };
 }
 
 /** relation이 25개를 넘어 페이지 응답에 일부만 온 속성의 ID들. */

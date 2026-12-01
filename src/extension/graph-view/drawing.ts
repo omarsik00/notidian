@@ -1,3 +1,4 @@
+import { displayTitle } from '../../graph/pageLook.ts';
 import type { GraphLink } from '../../graph/types.ts';
 import { fitLabel, LABEL_PRIORITY, labelPriority, MAX_LABEL_WIDTH, pickLabels } from './labels.ts';
 import type { LabelBox } from './labels.ts';
@@ -9,14 +10,29 @@ import type { ViewNode, ViewState } from './viewState.ts';
 const LABEL_ZOOM = 1.6;
 // 한 화면에 놓는 이름표 수 상한. 겹침 검사가 개수의 제곱으로 늘고, 이보다 많으면 어차피 읽을 수 없다
 const MAX_LABELS = 150;
-const LABEL_FONT = "system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif";
+export const LABEL_FONT = "system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif";
+// 선 두께. 그리기 비용의 대부분이 선을 칠하는 일이라, 선이 많으면 가늘게 그린다(헤드리스 측정: 선 5,000개 약 18→53fps,
+// 12,500개 약 5→12fps). 가는 선은 테두리가 흐려지므로 더 진한 색(palette.thinLink)을 쓴다. 0.5px는 진하게 해도
+// 실제로 칠해진 픽셀 대비가 3:1에 못 미쳐(밝은 테마 2.96:1) 0.8px로 정했다(5.93:1, 어두운 7.46:1). 강조한 선은 늘 굵다
+export const LINK = 1.1;
+export const THIN_LINK = 0.8;
 export const ARROW_LENGTH = 6;
 
 function traceShape(ctx: CanvasRenderingContext2D, node: ViewNode, radius: number): void {
   const [x, y] = [node.x ?? 0, node.y ?? 0];
   ctx.beginPath();
   if (node.kind === 'dbItem') ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
-  else ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  // DB 점(F-52)은 모서리가 둥근 큰 사각형: 항목(각진 사각형)과 같은 색이지만 모양·크기로 구분한다
+  else if (node.kind === 'database') ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * 0.35);
+  else if (node.kind === 'tag') {
+    // 태그 점(F-48)은 마름모: 페이지(동그라미)·DB 항목(사각형)과 모양으로 구분한다
+    const reach = radius * 1.25;
+    ctx.moveTo(x, y - reach);
+    ctx.lineTo(x + reach, y);
+    ctx.lineTo(x, y + reach);
+    ctx.lineTo(x - reach, y);
+    ctx.closePath();
+  } else ctx.arc(x, y, radius, 0, 2 * Math.PI);
 }
 
 export function fillShape(ctx: CanvasRenderingContext2D, node: ViewNode, radius: number): void {
@@ -42,7 +58,7 @@ export function drawNode(state: ViewState, node: ViewNode, ctx: CanvasRenderingC
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    ctx.fillStyle = state.nodeColors?.get(node.id) ?? (node.kind === 'page' ? palette.page : dbItemColor(state, node));
+    ctx.fillStyle = state.nodeColors?.get(node.id) ?? (node.kind === 'page' ? palette.page : node.kind === 'tag' ? palette.tag : dbItemColor(state, node));
     fillShape(ctx, node, radius);
   }
   if (state.pathNodes.has(node.id) && node.id !== state.focusId) {
@@ -53,12 +69,27 @@ export function drawNode(state: ViewState, node: ViewNode, ctx: CanvasRenderingC
     ctx.arc(node.x ?? 0, node.y ?? 0, radius + FOCUS_RING, 0, 2 * Math.PI);
     ctx.stroke();
   }
+  if (state.recentIds.has(node.id)) drawRecentMark(state, node, ctx, scale);
   if (node.id === state.focusId) {
     ctx.lineWidth = 2 / scale;
     ctx.strokeStyle = palette.focus;
     ctx.strokeRect((node.x ?? 0) - radius - FOCUS_RING, (node.y ?? 0) - radius - FOCUS_RING, (radius + FOCUS_RING) * 2, (radius + FOCUS_RING) * 2);
   }
   ctx.globalAlpha = 1;
+}
+
+// 최근 7일 안에 고친 점(F-46): 오른쪽 위에 작은 동그라미. 점 색·투명도는 그대로 두고, 바탕색 테두리로 점과 떼어 보이게 한다
+function drawRecentMark(state: ViewState, node: ViewNode, ctx: CanvasRenderingContext2D, scale: number): void {
+  const radius = radiusOf(node);
+  const dot = Math.max(1.6, radius * 0.32);
+  const [x, y] = [(node.x ?? 0) + radius * 0.8, (node.y ?? 0) - radius * 0.8];
+  ctx.beginPath();
+  ctx.arc(x, y, dot, 0, 2 * Math.PI);
+  ctx.fillStyle = state.palette.recent;
+  ctx.fill();
+  ctx.lineWidth = 1.2 / scale;
+  ctx.strokeStyle = state.palette.background;
+  ctx.stroke();
 }
 
 interface Frame {
@@ -98,7 +129,7 @@ function labelCandidates(state: ViewState, frame: Frame): LabelBox[] {
     // 경로 위의 점은 이웃처럼 이름을 보여 준다
     const priority = state.pathNodes.has(node.id) ? Math.min(labelPriority(state, node.id), LABEL_PRIORITY.related) : labelPriority(state, node.id);
     if (priority === LABEL_PRIORITY.other && scale <= LABEL_ZOOM) continue;
-    const { text, width: width12 } = labelOf(node.title);
+    const { text, width: width12 } = labelOf(displayTitle(node));
     const width = width12 / scale;
     const always = priority <= LABEL_PRIORITY.hover;
     candidates.push({ id: node.id, text, x: x - width / 2, y: y + radiusOf(node) + 11 / scale - height, width, height: height * 1.25, priority, weight: node.degree, always });

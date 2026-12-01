@@ -2,9 +2,9 @@ import { asRecord, isRecord } from './json.ts';
 
 /**
  * 본문을 읽어 저장하는 규칙의 버전. 모으는 것을 바꾸면 올려서, 저장된 페이지들을 다음 다시 만들기에서 한 번 다시 읽게 한다.
- * 1: 본문 글자(연결 안 된 언급), 2: 연결 근거(종류·앞뒤 글자, F-28~F-30)
+ * 1: 본문 글자(연결 안 된 언급), 2: 연결 근거(종류·앞뒤 글자, F-28~F-30), 3: 북마크·URL 속성 링크와 동기화 블록(F-42·F-43)
  */
-export const TEXT_VERSION = 2;
+export const TEXT_VERSION = 3;
 /** 한 페이지에서 저장하는 글자 수 한도(NF-9). 넘으면 앞부분만 남긴다 */
 export const MAX_TEXT = 100_000;
 
