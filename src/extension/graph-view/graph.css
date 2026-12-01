@@ -219,6 +219,10 @@ main { position: absolute; inset: 0; }
 #more-menu .hint { margin: 0 0 4px; }
 /* 창 모드 단추 자리: 좁은 화면에서만 위 칩 줄에서 옮겨 온다(hud.ts) */
 .menu-modes { display: none; }
+/* 링크로 된 메뉴 항목(의견 보내기): 단추와 같은 모양·폭·눌림(단추에만 있는 border-box·둥근 모서리·hover를 맞춘다) */
+a.menu-item { box-sizing: border-box; border-radius: var(--radius); color: inherit; text-decoration: none; }
+a.menu-item:hover { background: var(--hover); }
+a.menu-item:active { background: var(--pressed); }
 .menu-item { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: 0 var(--sp-2); border: 0; background: transparent; text-align: left; justify-content: flex-start; }
 .export { display: flex; flex-direction: column; gap: 2px; }
 .resurface-mode { display: flex; flex-direction: column; gap: 4px; }

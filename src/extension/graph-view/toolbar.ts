@@ -1,5 +1,6 @@
 import type { KindFilter } from '../../graph/filter.ts';
 import { byId } from '../dom.ts';
+import { LINKS } from '../links.ts';
 import type { ViewMode } from '../messages.ts';
 import { switchMode } from './navigate.ts';
 import { setupRadioGroup } from './radioGroup.ts';
@@ -68,6 +69,10 @@ export function setupToolbar({ mode, notice, container, view, setAutoFit, toggle
     container.addEventListener(type, () => setAutoFit(false), { passive: true });
   }
   for (const id of ['open-settings', 'empty-settings']) byId(id).addEventListener('click', () => void chrome.runtime.openOptionsPage());
+  const feedback = byId<HTMLAnchorElement>('feedback');
+  feedback.href = LINKS.feedback;
+  // 새 탭으로 가므로, 돌아왔을 때 메뉴가 그래프를 덮고 있지 않게 닫는다
+  feedback.addEventListener('click', () => byId('more-menu').hidePopover());
 
   return (shown) => markView(VIEWS.indexOf(shown));
 }

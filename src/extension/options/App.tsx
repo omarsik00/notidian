@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Progress } from '../background/types.ts';
+import { bugReportUrl, LINKS } from '../links.ts';
 import { describeProgress } from '../progressText.ts';
 import { Icon } from '../ui/Icon.tsx';
 import type { IconName } from '../ui/icons.ts';
@@ -285,7 +286,7 @@ function PrivacySection() {
             모든 내용은 <b>이 브라우저 안에만</b> 저장돼요: Notion 토큰, 페이지마다 제목·주소·수정 시각·상위 페이지·소속 DB·읽기 상태, 페이지 사이의 연결(어느 페이지가 어느 페이지를 가리키는지), DB 이름, 언급 정리에서 뺀 제목, 색 그룹 조건, 그리고 <b>본문 글자</b>("연결 안 된 언급"을 찾는 데만 써요. 코드 블록·속성 값은 빼요). "저장된 데이터 지우기"를 누르면 모두 지워져요.
           </li>
           <li>
-            이 확장이 접속하는 곳은 Notion 두 곳뿐이에요. <code>api.notion.com</code>에는 읽기 요청만 보내요(페이지·본문 읽기와 검색). <code>app.notion.com</code>에서는 페이지를 열고, 지금 보는 페이지 주소로 그래프에서 그 페이지를 찾아요. Notion 페이지 안에서는 가운데 창을 띄우는 작은 스크립트만 돌고, 페이지 내용은 읽지 않아요. 다른 서버로 보내거나 사용 통계를 모으지 않아요.
+            이 확장이 접속하는 곳은 Notion 두 곳뿐이에요. <code>api.notion.com</code>에는 읽기 요청만 보내요(페이지·본문 읽기와 검색). <code>app.notion.com</code>에서는 페이지를 열고, 지금 보는 페이지 주소로 그래프에서 그 페이지를 찾아요. Notion 페이지 안에서는 가운데 창을 띄우는 작은 스크립트만 돌고, 페이지 내용은 읽지 않아요. 다른 서버로 보내거나 사용 통계를 모으지 않아요. 맨 아래 "버그 신고"·"후원하기" 같은 링크는 누르면 GitHub·Buy Me a Coffee 페이지를 새 탭으로 열 뿐, 확장이 아무것도 보내지 않아요.
           </li>
           <li>
             토큰은 "토큰 지우기"로, 연결 지도(제목·연결·DB 이름 등)는 "저장된 데이터 지우기"로 따로 지울 수 있어요. "브라우저를 닫으면 토큰 지우기"를 켜면 토큰은 디스크에 남지 않아요. 확장을 삭제하면 저장된 내용이 모두 지워져요.
@@ -306,6 +307,27 @@ function PrivacySection() {
         </SettingRow>
       </div>
     </section>
+  );
+}
+
+/** 맨 아래 도움 줄(F-64): 버전, 버그 신고·기능 제안(GitHub 이슈 양식), 소스 코드, 후원. 모두 새 탭으로 열기만 한다 */
+function HelpFooter() {
+  const version = chrome.runtime.getManifest().version;
+  const links: [string, string, string][] = [
+    ['help-bug', '버그 신고', bugReportUrl(version)],
+    ['help-feature', '기능 제안', LINKS.feature],
+    ['help-source', '소스 코드', LINKS.source],
+    ['help-donate', '☕ 후원하기', LINKS.donate],
+  ];
+  return (
+    <footer class="help-footer" aria-label="도움과 의견">
+      <span class="muted">Notidian {version}</span>
+      {links.map(([id, label, href]) => (
+        <a key={id} id={id} href={href} target="_blank" rel="noopener noreferrer">
+          {label}
+        </a>
+      ))}
+    </footer>
   );
 }
 
@@ -380,6 +402,7 @@ export function App() {
           <IndexSection />
           <UnreadableSection />
           <PrivacySection />
+          <HelpFooter />
         </main>
       </div>
     </div>

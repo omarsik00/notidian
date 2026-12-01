@@ -78,5 +78,6 @@ export function buildCommands(): Command[] {
     ...press('resurface', '다른 페이지 꺼내기', '그 밖', '다시 볼 잊힌 무작위'),
     ...['export-png', 'export-pages', 'export-links'].flatMap((id) => press(id, `${text(element(id))} 저장`, '그 밖', '내보내기 다운로드')),
     ...press('open-settings', '설정 열기', '그 밖', '토큰 옵션'),
+    ...press('feedback', '의견 보내기(버그 신고·기능 제안)', '그 밖', '문의 버그 제안 이슈 피드백 GitHub'),
   ];
 }
