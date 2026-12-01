@@ -1,6 +1,17 @@
 # Intent
 
-## 현재 작업: UI 전면 개편 (2026-12-01)
+## 현재 작업: 도움·의견 링크와 후원 (2026-12-01)
+참조: [20 UI 전면 개편](./docs/20-ui-redesign.md) F-64, [16 웹스토어](./docs/16-webstore.md)
+
+| 항목 | 내용 |
+|---|---|
+| 문제 | 버그 신고·기능 제안 창구(GitHub 이슈 양식)와 Buy Me a Coffee가 README·저장소에만 있어, 웹스토어로 설치한 사람은 확장 안에서 찾을 수 없다. |
+| 기대 결과 | 설정 화면 맨 아래 "버전 · 버그 신고 · 기능 제안 · 소스 코드 · ☕ 후원하기", 그래프 ⚙ 메뉴와 ⌘K 명령 창에 "의견 보내기". 모두 새 탭으로 열기만 하고, 주소에는 확장 버전만 붙인다. |
+| 영향 범위 | 새 src/extension/links.ts, options/App.tsx·options.css, graph.html·graph.css, graph-view/toolbar.ts·commands.ts, 단위 시험·화면 점검, 문서(20·CHANGELOG·qa-guide). |
+| 제약 | 확장 권한(host_permissions) 그대로, 확장이 바깥으로 요청을 보내지 않음, 새 라이브러리 없음. |
+| 열린 질문 | 없음. |
+
+## 지난 작업: UI 전면 개편 (2026-12-01, 완료)
 참조: [20 UI 전면 개편](./docs/20-ui-redesign.md) F-56~F-63, [02 화면·흐름](./docs/02-screens-flow.md), [03 PRD](./docs/03-prd.md)
 
 | 항목 | 내용 |
