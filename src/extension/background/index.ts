@@ -3,6 +3,7 @@ import './dispatch.ts';
 import type { Message } from '../messages.ts';
 import { clearToken, setSessionOnly } from '../tokenStore.ts';
 import { handleIndexCommand, saveToken, stopIfRunning } from './indexer.ts';
+import { runSpikeWrite } from './spikeWrite.ts';
 
 const EXTENSION_PAGES = chrome.runtime.getURL('');
 
@@ -25,6 +26,11 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse) =>
       () => sendResponse({ ok: true }),
       (error: unknown) => sendResponse({ ok: false, message: error instanceof Error ? error.message : String(error) }),
     );
+    return true;
+  }
+  // 임시 쓰기 시험은 시험용 빌드(--mode spike)에서만 받는다. 보통 빌드에서는 이 코드가 빠진다
+  if (import.meta.env.MODE === 'spike' && message.type === 'spike-write') {
+    void runSpikeWrite(message.input).then(sendResponse);
     return true;
   }
   if (message.type === 'index') {

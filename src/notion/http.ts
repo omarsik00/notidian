@@ -1,3 +1,5 @@
+import { isAllowedWrite } from './writeRules.ts';
+
 const API_ORIGIN = 'https://api.notion.com';
 export const NOTION_VERSION = '2026-03-11';
 const MIN_GAP_MS = 350;
@@ -5,7 +7,13 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export type NotionRequest =
   | { method: 'GET'; path: string }
-  | { method: 'POST'; path: '/v1/search'; body: unknown };
+  | { method: 'POST'; path: '/v1/search'; body: unknown }
+  | WriteRequest;
+
+/** 쓰기 모드에서만 보낼 수 있는 요청(ADR 0005). 본문 모양은 writeRules.ts가 검사한다 */
+export type WriteRequest =
+  | { method: 'POST'; path: '/v1/pages' | `/v1/pages/${string}/move`; body: unknown }
+  | { method: 'PATCH'; path: `/v1/pages/${string}`; body: unknown };
 
 export interface NotionResponse {
   status: number;
@@ -18,13 +26,19 @@ export interface ClientDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   timeoutMs?: number;
+  /** 쓰기 요청을 허락할지. 색인 클라이언트는 늘 false이고, 쓰기 모드가 켜졌을 때만 서비스 워커가 true로 만든다 */
+  allowWrite?: boolean;
 }
 
-/** 읽기(GET)와 검색(POST /v1/search)만 허용한다(NF-5). */
-export function isAllowed(req: { method: string; path: string }): boolean {
+/**
+ * 읽기(GET)와 검색(POST /v1/search)만 허용한다(NF-5).
+ * `allowWrite`이면 정해진 쓰기 요청(페이지 만들기·옮기기·제목·휴지통)도 본문까지 검사해 허용한다(F-65).
+ */
+export function isAllowed(req: { method: string; path: string; body?: unknown }, allowWrite = false): boolean {
   if (!req.path.startsWith('/v1/')) return false;
   if (req.method === 'GET') return true;
-  return req.method === 'POST' && req.path === '/v1/search';
+  if (req.method === 'POST' && req.path === '/v1/search') return true;
+  return allowWrite && isAllowedWrite(req);
 }
 
 /**
@@ -37,6 +51,7 @@ export function createNotionClient(token: string, deps: ClientDeps = {}) {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const now = deps.now ?? Date.now;
   const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const allowWrite = deps.allowWrite === true;
   let lastStart = -Infinity;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -50,7 +65,7 @@ export function createNotionClient(token: string, deps: ClientDeps = {}) {
   }
 
   async function send(req: NotionRequest): Promise<NotionResponse> {
-    if (!isAllowed(req)) throw new Error(`허용되지 않은 요청: ${req.method} ${req.path}`);
+    if (!isAllowed(req, allowWrite)) throw new Error(`허용되지 않은 요청: ${req.method} ${req.path}`);
     const wait = lastStart + MIN_GAP_MS - now();
     if (wait > 0) await sleep(wait);
     lastStart = now();
@@ -59,7 +74,7 @@ export function createNotionClient(token: string, deps: ClientDeps = {}) {
       'Notion-Version': NOTION_VERSION,
     };
     const init: RequestInit = { method: req.method, headers };
-    if (req.method === 'POST') {
+    if (req.method !== 'GET') {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(req.body);
     }
